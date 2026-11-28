@@ -1,21 +1,23 @@
-Night Delivery – House Number Visibility Update (Phase 2)
+Night Delivery — Phase 2 address-number correction
 
 What changed
-- House-number labels now appear from zoom level 15 instead of 16.
-- The house-number search radius is at least 60 m around the current location, selected start, and pending destination stops. This helps when the geocoded destination pin and mapped house-number label are slightly offset.
-- Selecting a start or destination search result now zooms the map to that point so its nearby house numbers can be inspected.
-- The selected building-glow ring remains at the user's chosen range.
-- Service-worker static cache version was incremented so the updated app shell can install. The offline map cache name was kept unchanged to preserve previously downloaded map tiles.
+- Address searches now request structured address details from Nominatim.
+- If the typed address begins with a house number (for example, "361 Wheeler St"), search results are restricted to an exact house-number match. A nearby address with a different or missing house number is not offered as a substitute.
+- Verified destination house numbers are stored with the stop and drawn as a dedicated map label at the geocoded destination coordinate.
+- Vector-tile house-number labels remain limited to the selected radius around the live GPS position, rather than being widened around destination points.
+- Existing Night Delivery branding, icon files, manifest, route workflow, and offline map behaviour are retained.
 
-Icon and app identity
-- Night Delivery name and both existing icon files are unchanged.
+Important data limitation
+The exact destination number is shown only when the address search provider returns a verified house_number value. If OpenStreetMap/Nominatim has no exact address record for an address, the app now reports no exact match instead of silently selecting a neighbouring property. Check the full street and city spelling or correct the address data in OpenStreetMap.
 
 Install
-1. Back up the currently deployed app.
-2. Replace index.html and sw.js with these versions.
-3. Keep manifest.json, icon-512.png, and apple-touch-icon.png unchanged.
-4. Open the app online once and reload it to allow the service worker to update.
-5. Search/select a destination and confirm the map zooms to it and displays nearby house-number labels.
+1. Back up the current app folder.
+2. Replace index.html and sw.js with the files in this package.
+3. Keep manifest.json, icon-512.png, and apple-touch-icon.png. The supplied copies are unchanged.
+4. Open the app while online and reload it so the new service worker (nd-static-v3) activates.
+5. Search for the full destination address, e.g. 361 Wheeler St, [City]. Select the exact result.
 
-Note
-House numbers are supplied by the OpenFreeMap vector tiles. Coverage depends on the underlying OpenStreetMap data; an address number cannot be displayed if the map data provider has no house-number feature for that location. This update improves visibility and proximity filtering but cannot create missing map data.
+Validation
+- JavaScript syntax checked with Node.js.
+- ZIP package includes index.html, sw.js, manifest.json, icon-512.png, apple-touch-icon.png, and this README.
+- Live geocoder and iPhone/Safari behaviour still require on-device testing.

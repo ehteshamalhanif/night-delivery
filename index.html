@@ -263,14 +263,15 @@
     var ring = { type: 'FeatureCollection', features: [] };
     var cs = centers();
     if (glowOn && cs.length) {
-      // House-number labels need a slightly wider search area than the building glow:
-      // geocoded address pins and vector-tile house-number points are not always exact matches.
-      // Keep the visible building/range ring at the user's selected radius, but look for
-      // house numbers within at least 60 m of the current location, start, and each pending stop.
-      var hnRadius = Math.max(60, ranges[ri]);
-      var hnPolys = cs.map(function (c) { return circlePoly(c.lat, c.lng, hnRadius); });
-      var filt = hnPolys.length === 1 ? ['within', hnPolys[0]] : ['any'].concat(hnPolys.map(function (p) { return ['within', p]; }));
-      map.setFilter('hn-glow', filt);
+      // Vector-tile house numbers are shown only around the live GPS position and
+      // strictly within the selected radius. Destination house numbers are rendered
+      // from the exact geocoder result in the dedicated destnums layer below.
+      if (userPos) {
+        var userCircle = circlePoly(userPos.lat, userPos.lng, ranges[ri]);
+        map.setFilter('hn-glow', ['within', userCircle]);
+      } else {
+        map.setFilter('hn-glow', NONE);
+      }
       var ringPolys = cs.map(function (c) { return circlePoly(c.lat, c.lng, ranges[ri]); });
       ringPolys.forEach(function (p) { ring.features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: p.coordinates[0] } }); });
     } else {
@@ -288,7 +289,7 @@
 
   function setGlowVisibility() {
     var v = glowOn ? 'visible' : 'none';
-    ['hl-glow', 'hl-fill', 'hl-edge', 'hn-glow', 'ring'].forEach(function (id) {
+    ['hl-glow', 'hl-fill', 'hl-edge', 'hn-glow', 'destination-house-number', 'ring'].forEach(function (id) {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v);
     });
   }
@@ -373,6 +374,10 @@
       { id: 'stops-label', type: 'symbol', source: 'stops',
         layout: { 'text-field': ['get', 'label'], 'text-font': F.bold, 'text-size': 14, 'text-allow-overlap': true, 'text-ignore-placement': true },
         paint: { 'text-color': ['get', 'tc'] } },
+      { id: 'destination-house-number', type: 'symbol', source: 'destnums', minzoom: 15,
+        layout: { 'text-field': ['get', 'number'], 'text-font': F.bold, 'text-size': ['interpolate', ['linear'], ['zoom'], 15, 17, 18, 25, 20, 32],
+                 'text-offset': [0, 1.35], 'text-anchor': 'top', 'text-allow-overlap': true, 'text-ignore-placement': true },
+        paint: { 'text-color': '#ffe9a8', 'text-halo-color': '#0e1218', 'text-halo-width': 3 } },
       { id: 'hn-glow', type: 'symbol', source: src, 'source-layer': 'housenumber', minzoom: 15, filter: NONE,
         layout: { 'text-field': ['get', 'housenumber'], 'text-font': F.bold, 'text-size': ['interpolate', ['linear'], ['zoom'], 15, 12, 17, 18, 20, 30], 'text-allow-overlap': true, 'text-ignore-placement': true },
         paint: { 'text-color': '#0a0f18', 'text-halo-color': '#ffffff', 'text-halo-width': 2.5 } },
@@ -383,6 +388,7 @@
     style.sources.hl = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
     style.sources.route = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
     style.sources.stops = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
+    style.sources.destnums = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
     style.sources.me = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
     srcName = src;
     delete style.sprite;
@@ -616,6 +622,12 @@
       feats.push({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [st.lng, st.lat] } });
     });
     map.getSource('stops').setData({ type: 'FeatureCollection', features: feats });
+    var numberFeatures = [];
+    rt.stops.forEach(function (st) {
+      if (st.housenumber) numberFeatures.push({ type: 'Feature', properties: { number: String(st.housenumber) },
+        geometry: { type: 'Point', coordinates: [st.lng, st.lat] } });
+    });
+    if (map.getSource('destnums')) map.getSource('destnums').setData({ type: 'FeatureCollection', features: numberFeatures });
   }
   function showBar() {
     if (!rt.stops.length) { rbar.hidden = true; return; }
@@ -666,7 +678,7 @@
 
   function addStop(p) {
     if (rt.stops.length >= MAX_STOPS) { rinfo('Up to ' + MAX_STOPS + ' stops.'); return false; }
-    rt.stops.push({ lat: p.lat, lng: p.lng, label: p.label, done: false });
+    rt.stops.push({ lat: p.lat, lng: p.lng, label: p.label, housenumber: p.housenumber || '', done: false });
     changed();
     return true;
   }
@@ -699,10 +711,22 @@
   }
   function flyTo(p) { if (p) map.flyTo({ center: [p.lng, p.lat], zoom: 18, duration: 900 }); }
 
+  function requestedHouseNumber(q) {
+    var m = String(q || '').trim().match(/^([0-9]+[A-Za-z]?(?:-[0-9]+[A-Za-z]?)?)(?:\s|,)/);
+    return m ? m[1].toLowerCase() : '';
+  }
+  function resultHouseNumber(r) {
+    return r && r.address && r.address.house_number ? String(r.address.house_number).trim().toLowerCase() : '';
+  }
   function geocode(q) {
     var vb = userPos ? '&viewbox=' + [userPos.lng - 0.6, userPos.lat + 0.6, userPos.lng + 0.6, userPos.lat - 0.6].join(',') : '';
-    return fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5' + vb + '&q=' + encodeURIComponent(q))
-      .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); });
+    var url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&dedupe=1&limit=10' + vb + '&q=' + encodeURIComponent(q);
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); }).then(function (list) {
+      // If the user supplied a street number, never offer a nearby result with a different
+      // number (or no verified number). This prevents a neighbouring property being selected.
+      var wanted = requestedHouseNumber(q);
+      return wanted ? list.filter(function (r) { return resultHouseNumber(r) === wanted; }) : list;
+    });
   }
   function setStart(p) {
     rt.from = p; rt.fromMe = false;
@@ -711,16 +735,17 @@
   function showResults(list, which) {
     var box = $('results');
     box.innerHTML = '';
-    if (!list.length) { box.textContent = 'No matches. Try adding the city name.'; return; }
+    if (!list.length) { box.textContent = 'No exact house-number match found. Check the street, city and house number; a nearby address will not be substituted.'; return; }
     list.forEach(function (r) {
       var b = document.createElement('button');
       b.className = 'res';
       b.textContent = r.display_name;
       b.onclick = function () {
-        var p = { lat: parseFloat(r.lat), lng: parseFloat(r.lon), label: r.display_name };
+        var p = { lat: parseFloat(r.lat), lng: parseFloat(r.lon), label: r.display_name,
+          housenumber: resultHouseNumber(r) || '' };
         box.innerHTML = '';
         if (which === 'from') { setStart(p); flyTo(p); rinfo('Start set.'); }
-        else if (addStop(p)) { $('toIn').value = ''; flyTo(p); rinfo('Stop added.'); }
+        else if (addStop(p)) { $('toIn').value = ''; flyTo(p); rinfo(p.housenumber ? 'Stop added. Exact house number ' + p.housenumber + ' is labelled on the map.' : 'Stop added. No house number was supplied by the address database.'); }
       };
       box.appendChild(b);
     });
@@ -752,7 +777,8 @@
       rinfo('Looking up ' + idx + ' of ' + lines.length + '\u2026');
       geocode(q).then(function (list) {
         if (list[0]) {
-          rt.stops.push({ lat: parseFloat(list[0].lat), lng: parseFloat(list[0].lon), label: q, done: false });
+          rt.stops.push({ lat: parseFloat(list[0].lat), lng: parseFloat(list[0].lon), label: list[0].display_name || q,
+            housenumber: resultHouseNumber(list[0]) || '', done: false });
           added++; changed();
         } else { failed.push(q); }
       }).catch(function () { failed.push(q); }).then(function () { setTimeout(next, 1100); });
