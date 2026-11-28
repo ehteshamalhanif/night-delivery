@@ -83,6 +83,26 @@
   <div class="chip" id="status">Loading map…</div>
   <div class="grp"><button id="offline">Offline</button><button id="glow" class="on">Glow on</button></div>
 </div>
+<div class="sheet" id="sheet" hidden>
+  <div class="card scroll">
+    <h2>Offline map</h2>
+    <p>Save the map around your current location for use when you have no connection. Larger areas and detailed zoom levels use more storage.</p>
+    <div class="row">
+      <button data-km="0.5">500 m area</button>
+      <button data-km="1" class="primary">1 km area</button>
+    </div>
+    <div class="row">
+      <button data-km="2">2 km area</button>
+      <button data-km="5">5 km area</button>
+    </div>
+    <div id="prog" aria-live="polite"></div>
+    <div id="saved"></div>
+    <div class="row">
+      <button id="clearMaps">Clear downloaded maps</button>
+      <button id="closeSheet" class="primary">Close</button>
+    </div>
+  </div>
+</div>
 <div class="bottom">
   <button id="locate">Locate</button>
   <button id="range">Range 30 m</button>
@@ -428,7 +448,7 @@
     img.src = VAN_SRC;
   }
 
-  var VER = 'v3.0';
+  var VER = 'v3.1';
   var MAPC = 'nd-map-v1';
   var STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
   var tileJsonUrl = null, tileList = null, glyphTemplate = null, fontNames = [];
@@ -499,6 +519,7 @@
     if (saving) return;
     if (!navigator.onLine) { setProg('You need internet to save a map. Try again when you are online.'); return; }
     if (!window.caches) { setProg('This browser cannot save maps offline.'); return; }
+    if (!map) { setProg('The map is still loading. Please try again in a moment.'); return; }
     var c = userPos ? { lat: userPos.lat, lng: userPos.lng } : { lat: map.getCenter().lat, lng: map.getCenter().lng };
     saving = true;
     setProg('Preparing\u2026');
@@ -509,7 +530,7 @@
       if (!tpl) throw new Error('no tiles');
       var urls = [];
       var dLat = km / 110.54, dLng = km / (111.32 * Math.cos(c.lat * Math.PI / 180));
-      for (var z = 12; z <= 14; z++) {
+      for (var z = 12; z <= 17; z++) {
         var x0 = lng2x(c.lng - dLng, z), x1 = lng2x(c.lng + dLng, z);
         var y0 = lat2y(c.lat + dLat, z), y1 = lat2y(c.lat - dLat, z);
         for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) {
@@ -521,6 +542,7 @@
           urls.push(glyphTemplate.replace('{fontstack}', encodeURIComponent(f)).replace('{range}', rg));
         });
       });
+      urls = Array.from(new Set(urls));
       return caches.open(MAPC).then(function (cache) { return runQueue(urls, cache); });
     }).then(function (res) {
       saving = false;
