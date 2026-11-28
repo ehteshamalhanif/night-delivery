@@ -23,7 +23,7 @@
   }
   .bottom {
     position: fixed; z-index: 10; left: 12px; right: 12px;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 34px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 88px);
     display: flex; gap: 8px; justify-content: space-between; pointer-events: none;
   }
   .bar > *, .bottom > * { pointer-events: auto; }
@@ -52,6 +52,19 @@
   .grp { display: flex; gap: 6px; pointer-events: none; }
   .grp > * { pointer-events: auto; }
   .card.scroll { max-height: 84vh; overflow-y: auto; }
+  .pageSheet { z-index:35; align-items:stretch; background:#161b22; }
+  .pageSheet .pageCard { height:100%; max-height:none; border-radius:0; padding-top:calc(env(safe-area-inset-top, 0px) + 18px); padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 100px); overflow-y:auto; }
+  .pageNav { position:fixed; z-index:45; left:10px; right:10px; bottom:calc(env(safe-area-inset-bottom, 0px) + 8px); display:grid; grid-template-columns:repeat(3,1fr); gap:6px; padding:6px; border:1px solid #394554; border-radius:16px; background:rgba(15,21,29,.97); box-shadow:0 8px 28px rgba(0,0,0,.4); }
+  .pageNav button { border-radius:11px; padding:10px 4px; background:transparent; color:#b9c4d1; font-size:12px; font-weight:700; }
+  .pageNav button.active { background:#ffb84d; color:#241707; }
+  .scanSummary { color:#aeb9c7; font-size:12px; margin:0 0 10px; }
+  .addressRow { display:flex; gap:10px; align-items:center; padding:11px 10px; margin:0 0 7px; border:1px solid #303b49; border-radius:12px; background:#1c2530; }
+  .addressNum { min-width:58px; color:#ffcf78; font-size:19px; font-weight:800; }
+  .addressInfo { flex:1; min-width:0; }
+  .addressStreet { color:#edf2f8; font-size:13px; font-weight:600; overflow-wrap:anywhere; }
+  .addressMeta { color:#9eabba; font-size:11px; margin-top:3px; }
+  .sidePill { flex:0 0 auto; padding:5px 8px; border-radius:999px; background:#253c52; color:#c6e2ff; font-size:11px; font-weight:700; }
+  .scanEmpty { padding:14px; color:#aeb9c7; border:1px dashed #465365; border-radius:12px; font-size:13px; line-height:1.5; }
   .card label { display: block; margin: 0 0 4px; color: #aab3bf; font-size: 13px; }
   .card input { flex: 1; min-width: 0; box-sizing: border-box; background: #0e1218; color: #e8edf4;
                 border: 1px solid #2d333d; border-radius: 12px; padding: 10px 12px; font-size: 16px; }
@@ -67,7 +80,7 @@
   .liveControls { display:flex; gap:6px; margin-top:7px; } .liveControls button { flex:1; font-size:12px; padding:9px 5px; }
   #liveStatus { color:#b9d9ff; font:12px -apple-system,system-ui,sans-serif; padding:5px 2px 0; }
   .rbar button.primary { background:#ffb84d !important; color:#241707; }
-  @media(max-width:430px){ .rbar .row button{font-size:11px;padding:8px 3px;} }
+  @media(max-width:430px){ .rbar .row button{font-size:11px;padding:8px 3px;} .bottom{left:8px;right:8px;gap:5px;} .bottom button{font-size:12px;padding:8px 9px;} .rangeWrap select{max-width:68px;} }
   .rbar button { flex: 1; padding: 8px 4px; font-size: 13px; background: #232a35; }
   .card textarea { width: 100%; box-sizing: border-box; background: #0e1218; color: #e8edf4; border: 1px solid #2d333d;
                    border-radius: 12px; padding: 10px 12px; font-size: 16px; margin: 0 0 8px; font-family: inherit; }
@@ -131,12 +144,16 @@
     </div>
   </div>
 </div>
-<div class="bottom">
+<div class="bottom" id="mapControls">
   <button id="locate">Locate</button>
-  <label class="rangeWrap" for="range"><span>Range</span><select id="range" aria-label="Building highlight range"><option value="10">10 m</option><option value="20">20 m</option><option value="30" selected>30 m</option><option value="50">50 m</option><option value="80">80 m</option><option value="100">100 m</option><option value="150">150 m</option><option value="200">200 m</option></select></label>
+  <label class="rangeWrap" for="range"><span>Scan radius</span><select id="range" aria-label="Nearby address scan radius"><option value="10">10 m</option><option value="20">20 m</option><option value="30" selected>30 m</option><option value="50">50 m</option><option value="80">80 m</option><option value="100">100 m</option><option value="150">150 m</option><option value="200">200 m</option></select></label>
   <button id="color">Mixed</button>
-  <button id="route">Route</button>
 </div>
+<nav class="pageNav" aria-label="Main pages">
+  <button id="tabRoute" type="button">☷ Route</button>
+  <button id="tabLive" class="active" type="button">⌖ Live View</button>
+  <button id="tabAddress" type="button">▦ Address Scan</button>
+</nav>
 <div class="rbar" id="rbar" hidden>
   <div class="sum" id="rsum"></div>
   <div class="row">
@@ -146,8 +163,8 @@
     <button id="rgmaps">Google Maps</button>
   </div>
 </div>
-<div class="sheet" id="rsheet" hidden>
-  <div class="card scroll">
+<div class="sheet pageSheet" id="rsheet" hidden>
+  <div class="card scroll pageCard">
     <h2>Stops and route</h2>
     <label>Start (A)</label>
     <div class="row"><input id="fromIn" placeholder="Address or place" autocomplete="off"><button id="fromGo" style="flex:0 0 auto">Search</button></div>
@@ -187,18 +204,31 @@
   </div>
 </div>
 
+<div class="sheet pageSheet" id="addressSheet" hidden>
+  <div class="card scroll pageCard">
+    <div class="guideHead"><div><div class="eyebrow">NIGHT DELIVERY · LIVE ADDRESS RADAR</div><h2>Address Scan</h2></div><button id="closeAddress">Live View</button></div>
+    <p class="guideIntro">Nearby houses and buildings around your moving GPS position, sorted by distance. The scan includes both sides of the road.</p>
+    <div class="row"><button id="refreshAddresses" class="primary">↻ Refresh scan</button><button id="addressLocate">Locate me</button></div>
+    <div id="addressScanSummary" class="scanSummary" aria-live="polite">Waiting for GPS location…</div>
+    <div id="addressScanList"><div class="scanEmpty">Allow location access and wait for the first nearby address scan. Address coverage depends on OpenStreetMap data.</div></div>
+    <p class="hint">Address data © OpenStreetMap contributors · Nearby lookup via Overpass API.</p>
+    <section class="guideSection"><h3>How to read the radar</h3><ul><li><b>Left / Right</b> is calculated relative to your current direction of travel.</li><li><b>Side unclear</b> appears when GPS heading is unavailable or you are stationary.</li><li>Distance is measured from your GPS position to the mapped address point or mapped building centre.</li><li>Missing addresses cannot be inferred; apartment or suite numbers appear only when mapped data provides them.</li></ul></section>
+  </div>
+</div>
+
 <div class="sheet" id="guideSheet" hidden>
   <div class="card scroll guideCard">
     <div class="guideHead"><div><div class="eyebrow">NIGHT DELIVERY · HELP CENTRE</div><h2>User guide</h2></div><button id="closeGuide" aria-label="Close guide">Close</button></div>
     <p class="guideIntro">A practical guidebook for planning and completing deliveries with Night Delivery.</p>
-    <section class="guideSection"><h3>1. Map controls</h3><ul><li><b>Locate</b> centres the map on your current GPS position. Allow location access when prompted.</li><li><b>Range</b> changes the radius used to highlight nearby buildings.</li><li><b>Mixed / Yellow / Green / Cyan</b> changes the highlight colour.</li><li><b>Glow on</b> toggles the nearby-building highlight.</li><li>Open <b>Route</b> to access the Guidebook, Live Navigation and Simulate Route tools. <b>Offline</b> manages downloaded map areas.</li></ul></section>
+    <section class="guideSection"><h3>1. Map controls</h3><ul><li><b>Locate</b> centres the map on your current GPS position. Allow location access when prompted.</li><li><b>Scan radius</b> controls the radius used by nearby building highlights and Address Radar.</li><li><b>Address Scan</b> lists mapped houses and buildings around your moving GPS position, on both sides of the road.</li><li><b>Mixed / Yellow / Green / Cyan</b> changes the highlight colour.</li><li><b>Glow on</b> toggles the nearby-building highlight.</li><li>Use the three bottom pages: <b>Route</b>, <b>Live View</b> and <b>Address Scan</b>. Guidebook, Live Navigation and Simulate Route remain in Route tools. <b>Offline</b> manages downloaded map areas.</li></ul></section>
     <section class="guideSection"><h3>2. One-stop navigation</h3><ol><li>Open <b>Route</b>.</li><li>Keep <b>My location</b> as the start, or search/pick a start point.</li><li>Enter one destination and choose the matching address result.</li><li>Tap <b>Find route</b> to draw the route, then <b>Google Maps</b> to open external turn-by-turn navigation.</li></ol></section>
     <section class="guideSection"><h3>3. Multiple stops</h3><ol><li>Add destinations one at a time, or use <b>Paste list</b> with one address per line.</li><li>Choose an optimization mode and tap <b>Optimize order</b>.</li><li>Tap <b>Find route</b> to refresh the route, or use <b>Next stop</b> in the route bar.</li><li>Mark a stop complete with its checkmark. Completed stops stay completed; the next unfinished stop is highlighted.</li><li>Use the up/down arrows to manually adjust the stop sequence. Save frequently used routes on this device.</li></ol></section>
     <section class="guideSection"><h3>4. Live navigation vs. route simulation</h3><p><b>Start Live Navigation</b> uses your phone GPS to keep the map centred on your real position and show distance to the next stop. It can flag when you appear far from the planned route. It does not provide spoken instructions or automatically control your vehicle. For actual turn-by-turn guidance, tap <b>Google Maps</b>; Google Maps supplies live traffic, voice prompts and rerouting. <b>Simulate route</b> is only a demonstration that animates a location arrow along the planned route. It does not use GPS movement.</p></section>
     <section class="guideSection"><h3>5. Google Maps interaction</h3><p><b>Google Maps</b> sends the next batch of up to eight stops to Google Maps for navigation. Google Maps handles live traffic, turn-by-turn instructions and its own rerouting. Return to Night Delivery to mark stops complete and continue with the next batch.</p></section>
     <section class="guideSection"><h3>6. Offline maps and saved routes</h3><p>Download a map area while online using <b>Offline</b>. Previously downloaded map tiles can remain available without a connection. Saved routes and stop completion are stored locally on this device. Address search, fresh route calculations and Google Maps handoff generally require an internet connection. Download the area before your shift and check it while still online.</p></section>
     <section class="guideSection"><h3>7. Route optimization methods</h3><ul><li><b>Shortest time:</b> uses OSRM's driving-time trip optimization to estimate a fast stop sequence. It does not include live traffic.</li><li><b>Shortest distance:</b> uses the road-network distance matrix, then improves the stop order with a nearest-neighbour and 2-opt search. This is an estimate, not a proof of the global optimum.</li><li><b>Safer turns (beta):</b> tests a limited set of alternative stop orders and scores route steps with penalties for left turns and U-turns. In Canada and the US, reducing difficult left turns can sometimes reduce exposure to crossing traffic. This is only a proxy: it does not know every signal, driveway, pedestrian condition, parking restriction or road hazard, and cannot guarantee a safer route.</li></ul><p class="guideNote">All three modes rely on the available road network and routing service. Follow posted signs, local laws and your own judgement. A route optimization result is a suggestion, not a safety certification.</p></section>
-    <section class="guideSection"><h3>8. House and building numbers</h3><p>When address search returns an exact house or building number, Night Delivery places the label inside a matching building footprint when the map data supports it. For high-rises where a footprint or address tag is missing from the map tiles, it displays the number at the exact geocoder address point instead of guessing a neighbouring building. Apartment or suite numbers are only shown when the address provider returns them; they are never inferred.</p></section>
+    <section class="guideSection"><h3>8. Live nearby address radar</h3><p>Address Scan requests mapped house/building addresses around your current GPS position and refreshes as you move. It shows addresses on both sides of the road, sorts them by distance, and estimates left/right using your GPS direction of travel. Side information may be unclear while stationary or when GPS heading is unavailable. Address availability depends on OpenStreetMap coverage; it cannot invent missing building, apartment or suite numbers.</p></section>
+    <section class="guideSection"><h3>9. House and building numbers</h3><p>When address search returns an exact house or building number, Night Delivery places the label inside a matching building footprint when the map data supports it. For high-rises where a footprint or address tag is missing from the map tiles, it displays the number at the exact geocoder address point instead of guessing a neighbouring building. Apartment or suite numbers are only shown when the address provider returns them; they are never inferred.</p></section>
     <div class="row"><button id="closeGuideBottom" class="primary">Got it</button></div>
   </div>
 </div>
@@ -363,7 +393,7 @@
     glowBtn.textContent = glowOn ? 'Glow on' : 'Glow off';
     if (map) { setGlowVisibility(); updateGlow(); }
   };
-  rangeBtn.onchange = function () { ri = Math.max(0, ranges.indexOf(Number(rangeBtn.value))); updateGlow(); };
+  rangeBtn.onchange = function () { ri = Math.max(0, ranges.indexOf(Number(rangeBtn.value))); updateGlow(); requestAddressScan(true); };
   colorBtn.onclick = function () {
     pi = (pi + 1) % palettes.length;
     colorBtn.textContent = palettes[pi].name;
@@ -439,6 +469,11 @@
       { id: 'hn-glow', type: 'symbol', source: src, 'source-layer': 'housenumber', minzoom: 15, filter: NONE,
         layout: { 'text-field': ['get', 'housenumber'], 'text-font': F.bold, 'text-size': ['interpolate', ['linear'], ['zoom'], 15, 12, 17, 18, 20, 30], 'text-allow-overlap': true, 'text-ignore-placement': true },
         paint: { 'text-color': '#0a0f18', 'text-halo-color': '#ffffff', 'text-halo-width': 2.5 } },
+      { id: 'nearby-address-dots', type: 'circle', source: 'nearby-addresses',
+        paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 3, 18, 5, 20, 7], 'circle-color': '#ffb84d', 'circle-stroke-color': '#10151d', 'circle-stroke-width': 1.5 } },
+      { id: 'nearby-address-labels', type: 'symbol', source: 'nearby-addresses', minzoom: 15,
+        layout: { 'text-field': ['get', 'label'], 'text-font': F.bold, 'text-size': ['interpolate', ['linear'], ['zoom'], 15, 11, 18, 15, 20, 19], 'text-offset': [0, 1.1], 'text-allow-overlap': true, 'text-ignore-placement': true },
+        paint: { 'text-color': '#fff0c8', 'text-halo-color': '#18212c', 'text-halo-width': 2 } },
       { id: 'ring', type: 'line', source: 'ring',
         paint: { 'line-color': rgb(c), 'line-width': 1.2, 'line-opacity': 0.6, 'line-dasharray': [2, 3] } }
     ];
@@ -448,6 +483,7 @@
     style.sources.stops = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
     style.sources.destnums = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
     style.sources.me = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
+    style.sources['nearby-addresses'] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
     srcName = src;
     delete style.sprite;
 
@@ -461,6 +497,8 @@
       restoreRoute();
       statusEl.textContent = userPos ? statusText() : 'Finding your location…';
       updateGlow();
+      applyAddressFeatures(addressRadar.items || []);
+      requestAddressScan(true);
     });
     map.on('zoomend', updateStatus);
     map.on('click', onMapClick);
@@ -500,7 +538,7 @@
     updateMe();
   }
 
-  var VER = 'v9 · Route Tools';
+  var VER = 'v10 · Live Address Radar';
   var MAPC = 'nd-map-v1';
   var STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
   var tileJsonUrl = null, tileList = null, glyphTemplate = null, fontNames = [];
@@ -750,6 +788,92 @@
     });
     if (map.getSource('destnums')) map.getSource('destnums').setData({ type: 'FeatureCollection', features: numberFeatures });
   }
+  // Live address radar: query mapped address points/building centres around the moving GPS position.
+  var addressRadar = { items:[], lastLat:null, lastLng:null, lastAt:0, busy:false, lastRequest:0, timer:null, headingKnown:false };
+  function addressDistance(a,b) { return simDistance([a.lng,a.lat],[b.lng,b.lat]); }
+  function addressSide(point) {
+    if (!addressRadar.headingKnown || !Number.isFinite(heading)) return 'Side unclear';
+    var bearingTo = simBearing([userPos.lng,userPos.lat],[point.lng,point.lat]);
+    var delta = ((bearingTo - heading + 540) % 360) - 180;
+    if (Math.abs(delta) < 12) return 'Ahead';
+    if (Math.abs(delta) > 168) return 'Behind';
+    return delta > 0 ? 'Right' : 'Left';
+  }
+  function refreshAddressSides() {
+    if (!userPos || !addressRadar.items.length) return;
+    addressRadar.items.forEach(function(it){ it.distance=addressDistance({lat:it.lat,lng:it.lng},userPos); it.side=addressSide({lat:it.lat,lng:it.lng}); });
+    addressRadar.items.sort(function(a,b){return a.distance-b.distance;});
+    renderAddressRadar();
+  }
+  function addressLabel(tags) {
+    var n = tags['addr:housenumber'] || tags['addr:housename'] || tags['addr:door'] || '';
+    return String(n || tags.name || tags['addr:street'] || 'Building');
+  }
+  function renderAddressRadar() {
+    var list = document.getElementById('addressScanList');
+    var summary = document.getElementById('addressScanSummary');
+    if (!list || !summary) return;
+    var items = addressRadar.items || [];
+    if (!userPos) { summary.textContent = 'Waiting for GPS location…'; list.innerHTML = '<div class="scanEmpty">Allow location access to scan nearby addresses.</div>'; return; }
+    var radius = ranges[ri];
+    summary.textContent = items.length + ' mapped addresses within ' + radius + ' m · ' + (addressRadar.lastAt ? 'Updated ' + new Date(addressRadar.lastAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}) : 'Waiting for first scan') + (addressRadar.busy ? ' · Refreshing…' : '');
+    list.textContent = '';
+    if (!items.length) { var empty=document.createElement('div'); empty.className='scanEmpty'; empty.textContent=addressRadar.busy ? 'Scanning nearby OpenStreetMap address data…' : 'No mapped house/building addresses found in this radius. Try increasing the scan radius or refreshing. Missing addresses may not exist in the map data.'; list.appendChild(empty); return; }
+    items.forEach(function(it) {
+      var row=document.createElement('div'); row.className='addressRow';
+      var num=document.createElement('div'); num.className='addressNum'; num.textContent=it.number;
+      var info=document.createElement('div'); info.className='addressInfo';
+      var street=document.createElement('div'); street.className='addressStreet'; street.textContent=it.street || it.name || 'Mapped building';
+      var meta=document.createElement('div'); meta.className='addressMeta'; meta.textContent=Math.round(it.distance)+' m away' + (it.unit ? ' · '+it.unit : '') + (it.kind ? ' · '+it.kind : '');
+      info.appendChild(street); info.appendChild(meta);
+      var side=document.createElement('div'); side.className='sidePill'; side.textContent=it.side;
+      row.appendChild(num); row.appendChild(info); row.appendChild(side); list.appendChild(row);
+    });
+  }
+  function applyAddressFeatures(items) {
+    addressRadar.items=items;
+    if (map && map.getSource('nearby-addresses')) {
+      map.getSource('nearby-addresses').setData({type:'FeatureCollection',features:items.map(function(it){return {type:'Feature',properties:{label:it.number},geometry:{type:'Point',coordinates:[it.lng,it.lat]}};})});
+    }
+    renderAddressRadar();
+  }
+  function requestAddressScan(force) {
+    if (addressRadar.busy) { if (force) setTimeout(function(){ requestAddressScan(true); }, 1800); renderAddressRadar(); return; }
+    if (!userPos || !navigator.onLine) { renderAddressRadar(); return; }
+    var now=Date.now(), moved=addressRadar.lastLat===null ? Infinity : simDistance([addressRadar.lastLng,addressRadar.lastLat],[userPos.lng,userPos.lat]);
+    if (!force && moved < 15 && now-addressRadar.lastAt < 20000) return;
+    if (now-addressRadar.lastRequest < 10000 && !force) return;
+    addressRadar.lastRequest=now; addressRadar.busy=true; renderAddressRadar();
+    var r=ranges[ri], queryR=r+60, lat=userPos.lat, lon=userPos.lng;
+    var q='[out:json][timeout:18];(nwr(around:'+queryR+','+lat+','+lon+')["addr:housenumber"];nwr(around:'+queryR+','+lat+','+lon+')["addr:housename"];);out center tags;';
+    fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:'data='+encodeURIComponent(q)})
+      .then(function(res){if(!res.ok)throw new Error('Address service HTTP '+res.status);return res.json();})
+      .then(function(data){
+        var seen={}, items=[];
+        (data.elements||[]).forEach(function(el){
+          var tags=el.tags||{}, lat0=el.lat!==undefined?el.lat:(el.center&&el.center.lat), lon0=el.lon!==undefined?el.lon:(el.center&&el.center.lon);
+          if (!Number.isFinite(lat0)||!Number.isFinite(lon0)) return;
+          var number=addressLabel(tags), street=[tags['addr:street'],tags['addr:place']].filter(Boolean).join(', ');
+          if (!tags['addr:housenumber'] && !tags['addr:housename'] && !tags['addr:door']) return;
+          var key=number+'|'+street+'|'+lat0.toFixed(5)+'|'+lon0.toFixed(5); if(seen[key])return; seen[key]=true;
+          var point={lat:lat0,lng:lon0}, dist=addressDistance(point,userPos); if(dist>r+3)return;
+          items.push({number:number,street:street,name:tags.name||'',lat:lat0,lng:lon0,distance:dist,side:addressSide(point),unit:tags['addr:unit']||tags['addr:flats']||'',kind:tags.building||tags.amenity||tags.shop||''});
+        });
+        items.sort(function(a,b){return a.distance-b.distance;});
+        addressRadar.lastLat=lat; addressRadar.lastLng=lon; addressRadar.lastAt=Date.now();
+        applyAddressFeatures(items);
+      })
+      .catch(function(err){
+        var summary=document.getElementById('addressScanSummary');
+        if(summary)summary.textContent='Address scan unavailable: '+String(err.message||err).slice(0,90)+'. Map tile house numbers may still appear.';
+      })
+      .finally(function(){addressRadar.busy=false;renderAddressRadar();});
+  }
+  function startAddressRadarTimer() {
+    if (addressRadar.timer) return;
+    addressRadar.timer=setInterval(function(){ if(userPos)requestAddressScan(false); },12000);
+  }
+
   function startLiveNavigation() {
     if (!rt.geom || !rt.geom.coordinates || rt.geom.coordinates.length < 2) { rinfo('Calculate a route before starting live navigation.'); return; }
     if (!navigator.geolocation) { $('liveStatus').textContent='GPS is not available on this device.'; return; }
@@ -757,7 +881,7 @@
     stopSimulation(true); liveNav.active=true; liveNav.lastCamera=0; liveNav.offRoute=false;
     $('liveStart').disabled=true; $('liveStop').disabled=false;
     $('liveStatus').textContent='LIVE · GPS tracking active. Google Maps provides spoken directions.';
-    syncRouteTools(); updateLiveNavigation(); routeSheet.hidden = true;
+    syncRouteTools(); updateLiveNavigation(); setPage('live');
   }
   function stopLiveNavigation() {
     liveNav.active=false; liveNav.offRoute=false;
@@ -821,7 +945,7 @@
     $('simStatus').textContent='Location simulation · 0% · Playing at 30× estimated route time';
     var first=simPointAt(0);setVehiclePosition(first.lng,first.lat,first.bearing);
     map.easeTo({center:[first.lng,first.lat],zoom:Math.max(map.getZoom(),16),duration:450});
-    sim.frame=requestAnimationFrame(simTick); syncRouteTools(); routeSheet.hidden = true;
+    sim.frame=requestAnimationFrame(simTick); syncRouteTools(); setPage('live');
   }
   function pauseSimulation() {
     if(!sim.active) return;
@@ -1202,8 +1326,23 @@
     var hints = { time: 'Optimizes estimated driving time. Live traffic is not included.', distance: 'Optimizes road-network distance using a distance matrix and 2-opt improvement.', safe: 'Beta: penalizes left turns and U-turns in a limited set of route alternatives. Not a safety guarantee.' };
     $('modeHint').textContent = hints[this.value];
   };
-  $('route').onclick = function () { renderStops(); renderSavedRoutes(); routeSheet.hidden = false; };
-  $('closeRoute').onclick = function () { routeSheet.hidden = true; };
+  var addressSheet = $('addressSheet');
+  function setPage(name) {
+    $('tabRoute').classList.toggle('active', name==='route');
+    $('tabLive').classList.toggle('active', name==='live');
+    $('tabAddress').classList.toggle('active', name==='address');
+    routeSheet.hidden = name!=='route';
+    addressSheet.hidden = name!=='address';
+    if(name==='route'){renderStops();renderSavedRoutes();}
+    if(name==='address'){requestAddressScan(true);renderAddressRadar();}
+  }
+  $('tabRoute').onclick = function(){setPage('route');};
+  $('tabLive').onclick = function(){setPage('live');};
+  $('tabAddress').onclick = function(){setPage('address');};
+  $('closeRoute').onclick = function () { setPage('live'); };
+  $('closeAddress').onclick = function () { setPage('live'); };
+  $('refreshAddresses').onclick = function(){requestAddressScan(true);};
+  $('addressLocate').onclick = function(){if(map&&userPos)map.easeTo({center:[userPos.lng,userPos.lat],zoom:Math.max(map.getZoom(),19)});};
   $('fromGo').onclick = function () { search('from'); };
   $('toGo').onclick = function () { search('stop'); };
   $('fromIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') search('from'); });
@@ -1237,13 +1376,15 @@
     userPos = { lat: p.coords.latitude, lng: p.coords.longitude };
     if (!map) return;
     var hd = p.coords.heading;
-    if (typeof hd === 'number' && !isNaN(hd)) heading = hd;
+    if (typeof hd === 'number' && !isNaN(hd)) { heading = hd; if (p.coords.speed !== null && p.coords.speed > 0.8) addressRadar.headingKnown = true; }
     else if (previousGps) {
       var moved = simDistance([previousGps.lng,previousGps.lat],[userPos.lng,userPos.lat]);
-      if (moved > 2 && moved < 100) heading = simBearing([previousGps.lng,previousGps.lat],[userPos.lng,userPos.lat]);
+      if (moved > 2 && moved < 100) { heading = simBearing([previousGps.lng,previousGps.lat],[userPos.lng,userPos.lat]); addressRadar.headingKnown = true; }
     }
     previousGps = {lat:userPos.lat,lng:userPos.lng};
+    refreshAddressSides();
     updateMe();
+    requestAddressScan(false);
     if (liveNav.active) updateLiveNavigation();
     if (rt.fromMe && rt.stops.length) drawStops();
     if (!centered) { centered = true; map.jumpTo({ center: [userPos.lng, userPos.lat], zoom: 19 }); }
@@ -1252,6 +1393,8 @@
   }
   function onErr() { statusEl.textContent = 'Allow location access in Safari settings'; }
 
+  startAddressRadarTimer();
+  renderAddressRadar();
   if (navigator.geolocation) {
     navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 3000 });
   } else {
