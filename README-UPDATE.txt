@@ -1,12 +1,21 @@
-Night Delivery — Phase 2 maintenance update
+Night Delivery – House Number Visibility Update (Phase 2)
 
-Files in this package:
-- index.html (fixed offline map panel; expanded offline tile zoom coverage to z12–z17; deduplicated download URLs; guard for map-not-ready state)
-- sw.js (bumped static cache version so the updated app shell is installed; existing offline map cache is preserved)
-- manifest.json (unchanged)
-- icon-512.png (unchanged)
-- apple-touch-icon.png (unchanged)
+What changed
+- House-number labels now appear from zoom level 15 instead of 16.
+- The house-number search radius is at least 60 m around the current location, selected start, and pending destination stops. This helps when the geocoded destination pin and mapped house-number label are slightly offset.
+- Selecting a start or destination search result now zooms the map to that point so its nearby house numbers can be inspected.
+- The selected building-glow ring remains at the user's chosen range.
+- Service-worker static cache version was incremented so the updated app shell can install. The offline map cache name was kept unchanged to preserve previously downloaded map tiles.
 
-Deployment: upload all five files to the same directory, replacing the existing index.html and sw.js. Keep the two icon files and manifest in place. Then reopen the installed app while online so the updated service worker can install.
+Icon and app identity
+- Night Delivery name and both existing icon files are unchanged.
 
-Notes: Phase 3 multi-stop features already present in the supplied index.html were left intact; this update does not add new Phase 3 functionality. Offline downloads require an internet connection and browser storage. Address search and live route calculation still require internet.
+Install
+1. Back up the currently deployed app.
+2. Replace index.html and sw.js with these versions.
+3. Keep manifest.json, icon-512.png, and apple-touch-icon.png unchanged.
+4. Open the app online once and reload it to allow the service worker to update.
+5. Search/select a destination and confirm the map zooms to it and displays nearby house-number labels.
+
+Note
+House numbers are supplied by the OpenFreeMap vector tiles. Coverage depends on the underlying OpenStreetMap data; an address number cannot be displayed if the map data provider has no house-number feature for that location. This update improves visibility and proximity filtering but cannot create missing map data.

@@ -263,10 +263,16 @@
     var ring = { type: 'FeatureCollection', features: [] };
     var cs = centers();
     if (glowOn && cs.length) {
-      var polys = cs.map(function (c) { return circlePoly(c.lat, c.lng, ranges[ri]); });
-      var filt = polys.length === 1 ? ['within', polys[0]] : ['any'].concat(polys.map(function (p) { return ['within', p]; }));
+      // House-number labels need a slightly wider search area than the building glow:
+      // geocoded address pins and vector-tile house-number points are not always exact matches.
+      // Keep the visible building/range ring at the user's selected radius, but look for
+      // house numbers within at least 60 m of the current location, start, and each pending stop.
+      var hnRadius = Math.max(60, ranges[ri]);
+      var hnPolys = cs.map(function (c) { return circlePoly(c.lat, c.lng, hnRadius); });
+      var filt = hnPolys.length === 1 ? ['within', hnPolys[0]] : ['any'].concat(hnPolys.map(function (p) { return ['within', p]; }));
       map.setFilter('hn-glow', filt);
-      polys.forEach(function (p) { ring.features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: p.coordinates[0] } }); });
+      var ringPolys = cs.map(function (c) { return circlePoly(c.lat, c.lng, ranges[ri]); });
+      ringPolys.forEach(function (p) { ring.features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: p.coordinates[0] } }); });
     } else {
       map.setFilter('hn-glow', NONE);
     }
@@ -367,8 +373,8 @@
       { id: 'stops-label', type: 'symbol', source: 'stops',
         layout: { 'text-field': ['get', 'label'], 'text-font': F.bold, 'text-size': 14, 'text-allow-overlap': true, 'text-ignore-placement': true },
         paint: { 'text-color': ['get', 'tc'] } },
-      { id: 'hn-glow', type: 'symbol', source: src, 'source-layer': 'housenumber', minzoom: 16, filter: NONE,
-        layout: { 'text-field': ['get', 'housenumber'], 'text-font': F.bold, 'text-size': zSize(16, 30), 'text-allow-overlap': true, 'text-ignore-placement': true },
+      { id: 'hn-glow', type: 'symbol', source: src, 'source-layer': 'housenumber', minzoom: 15, filter: NONE,
+        layout: { 'text-field': ['get', 'housenumber'], 'text-font': F.bold, 'text-size': ['interpolate', ['linear'], ['zoom'], 15, 12, 17, 18, 20, 30], 'text-allow-overlap': true, 'text-ignore-placement': true },
         paint: { 'text-color': '#0a0f18', 'text-halo-color': '#ffffff', 'text-halo-width': 2.5 } },
       { id: 'ring', type: 'line', source: 'ring',
         paint: { 'line-color': rgb(c), 'line-width': 1.2, 'line-opacity': 0.6, 'line-dasharray': [2, 3] } }
@@ -448,7 +454,7 @@
     img.src = VAN_SRC;
   }
 
-  var VER = 'v3.1';
+  var VER = 'v3.2';
   var MAPC = 'nd-map-v1';
   var STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
   var tileJsonUrl = null, tileList = null, glyphTemplate = null, fontNames = [];
@@ -713,8 +719,8 @@
       b.onclick = function () {
         var p = { lat: parseFloat(r.lat), lng: parseFloat(r.lon), label: r.display_name };
         box.innerHTML = '';
-        if (which === 'from') { setStart(p); rinfo('Start set.'); }
-        else if (addStop(p)) { $('toIn').value = ''; rinfo('Stop added.'); }
+        if (which === 'from') { setStart(p); flyTo(p); rinfo('Start set.'); }
+        else if (addStop(p)) { $('toIn').value = ''; flyTo(p); rinfo('Stop added.'); }
       };
       box.appendChild(b);
     });
