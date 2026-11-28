@@ -74,6 +74,7 @@
   .srow.done .t { text-decoration: line-through; color: #7a8290; }
   .srow button { flex: 0 0 auto; padding: 6px 10px; font-size: 14px; background: #232a35; }
   .srow .go { background: #232a35; }
+  .srow .addr { color: #ffe9a8; font-weight: 700; }
   #stopList:empty::before { content: 'No stops yet. Add one above.'; color: #7a8290; font-size: 13px; display: block; margin: 0 0 10px; }
 </style>
 </head>
@@ -374,10 +375,14 @@
       { id: 'stops-label', type: 'symbol', source: 'stops',
         layout: { 'text-field': ['get', 'label'], 'text-font': F.bold, 'text-size': 14, 'text-allow-overlap': true, 'text-ignore-placement': true },
         paint: { 'text-color': ['get', 'tc'] } },
-      { id: 'destination-house-number', type: 'symbol', source: 'destnums', minzoom: 15,
-        layout: { 'text-field': ['get', 'number'], 'text-font': F.bold, 'text-size': ['interpolate', ['linear'], ['zoom'], 15, 17, 18, 25, 20, 32],
-                 'text-offset': [0, 1.35], 'text-anchor': 'top', 'text-allow-overlap': true, 'text-ignore-placement': true },
-        paint: { 'text-color': '#ffe9a8', 'text-halo-color': '#0e1218', 'text-halo-width': 3 } },
+      { id: 'destination-house-number-halo', type: 'circle', source: 'destnums', minzoom: 12,
+        paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 7, 18, 13, 20, 17],
+                 'circle-color': '#ffb84d', 'circle-stroke-color': '#fff3c4', 'circle-stroke-width': 2,
+                 'circle-opacity': 0.98 } },
+      { id: 'destination-house-number', type: 'symbol', source: 'destnums', minzoom: 12,
+        layout: { 'text-field': ['get', 'number'], 'text-font': F.bold, 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 12, 18, 22, 20, 30],
+                 'text-allow-overlap': true, 'text-ignore-placement': true, 'text-anchor': 'center' },
+        paint: { 'text-color': '#10151d', 'text-halo-color': '#fff3c4', 'text-halo-width': 1.2 } },
       { id: 'hn-glow', type: 'symbol', source: src, 'source-layer': 'housenumber', minzoom: 15, filter: NONE,
         layout: { 'text-field': ['get', 'housenumber'], 'text-font': F.bold, 'text-size': ['interpolate', ['linear'], ['zoom'], 15, 12, 17, 18, 20, 30], 'text-allow-overlap': true, 'text-ignore-placement': true },
         paint: { 'text-color': '#0a0f18', 'text-halo-color': '#ffffff', 'text-halo-width': 2.5 } },
@@ -460,7 +465,7 @@
     img.src = VAN_SRC;
   }
 
-  var VER = 'v3.2';
+  var VER = 'v3.3 Phase 3';
   var MAPC = 'nd-map-v1';
   var STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
   var tileJsonUrl = null, tileList = null, glyphTemplate = null, fontNames = [];
@@ -587,7 +592,7 @@
   };
 
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) { reg.update(); }).catch(function () {}); });
   }
 
   // ---------- Stops and route (Phase 3) ----------
@@ -707,9 +712,13 @@
     if (!pts.length) return;
     var b = new maplibregl.LngLatBounds();
     pts.forEach(function (c) { b.extend(c); });
-    map.fitBounds(b, { padding: { top: 130, bottom: 200, left: 50, right: 50 }, maxZoom: 17.5, duration: 800 });
+    map.fitBounds(b, { padding: { top: 130, bottom: 200, left: 50, right: 50 }, maxZoom: 18.5, duration: 800 });
   }
-  function flyTo(p) { if (p) map.flyTo({ center: [p.lng, p.lat], zoom: 18, duration: 900 }); }
+  function flyTo(p) {
+    if (!p || !map) return;
+    centered = true; // A deliberate destination selection must win over a late GPS fix.
+    map.flyTo({ center: [p.lng, p.lat], zoom: 19, essential: true, duration: 900 });
+  }
 
   function requestedHouseNumber(q) {
     var m = String(q || '').trim().match(/^([0-9]+[A-Za-z]?(?:-[0-9]+[A-Za-z]?)?)(?:\s|,)/);
@@ -719,14 +728,39 @@
     return r && r.address && r.address.house_number ? String(r.address.house_number).trim().toLowerCase() : '';
   }
   function geocode(q) {
+    var wanted = requestedHouseNumber(q);
     var vb = userPos ? '&viewbox=' + [userPos.lng - 0.6, userPos.lat + 0.6, userPos.lng + 0.6, userPos.lat - 0.6].join(',') : '';
-    var url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&dedupe=1&limit=10' + vb + '&q=' + encodeURIComponent(q);
-    return fetch(url).then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); }).then(function (list) {
-      // If the user supplied a street number, never offer a nearby result with a different
-      // number (or no verified number). This prevents a neighbouring property being selected.
-      var wanted = requestedHouseNumber(q);
-      return wanted ? list.filter(function (r) { return resultHouseNumber(r) === wanted; }) : list;
-    });
+    var nomUrl = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&dedupe=1&limit=10' + vb + '&q=' + encodeURIComponent(q);
+    function exactNominatim(list) {
+      return (list || []).filter(function (r) {
+        if (!wanted) return true;
+        return resultHouseNumber(r) === wanted;
+      }).map(function (r) {
+        return { lat: r.lat, lon: r.lon, display_name: r.display_name,
+          address: r.address || {}, source: 'nominatim' };
+      });
+    }
+    function photon() {
+      var url = 'https://photon.komoot.io/api/?limit=10&q=' + encodeURIComponent(q);
+      return fetch(url).then(function (r) { if (!r.ok) throw new Error('photon'); return r.json(); })
+        .then(function (j) {
+          return (j.features || []).map(function (f) {
+            var a = f.properties || {}, c = f.geometry && f.geometry.coordinates || [];
+            var hn = String(a.housenumber || '').trim();
+            var street = a.street || a.name || '';
+            var parts = [hn, street, a.city || a.town || a.village, a.state, a.postcode, a.country].filter(Boolean);
+            return { lat: c[1], lon: c[0], display_name: parts.join(', '),
+              address: { house_number: hn, road: street }, source: 'photon' };
+          }).filter(function (r) {
+            return Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lon)) &&
+              (!wanted || resultHouseNumber(r) === wanted);
+          });
+        });
+    }
+    return fetch(nomUrl).then(function (r) { if (!r.ok) throw new Error('nominatim'); return r.json(); })
+      .then(exactNominatim)
+      .then(function (list) { return list.length ? list : photon(); })
+      .catch(function () { return photon(); });
   }
   function setStart(p) {
     rt.from = p; rt.fromMe = false;
