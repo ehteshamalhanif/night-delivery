@@ -7,10 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="apple-mobile-web-app-title" content="Night Delivery">
+<meta name="apple-mobile-web-app-title" content="ParcelPilot">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0e1218">
-<title>Night Delivery · Delivery Route Planner</title>
+<title>ParcelPilot · Delivery Route Planner</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
   html, body { margin: 0; height: 100%; background: #0e1218; }
@@ -206,7 +206,7 @@
 
 <div class="sheet pageSheet" id="addressSheet" hidden>
   <div class="card scroll pageCard">
-    <div class="guideHead"><div><div class="eyebrow">NIGHT DELIVERY · LIVE ADDRESS RADAR</div><h2>Address Scan</h2></div><button id="closeAddress">Live View</button></div>
+    <div class="guideHead"><div><div class="eyebrow">PARCELPILOT · LIVE ADDRESS RADAR</div><h2>Address Scan</h2></div><button id="closeAddress">Live View</button></div>
     <p class="guideIntro">Nearby houses and buildings around your moving GPS position, sorted by distance. The scan includes both sides of the road.</p>
     <div class="row"><button id="refreshAddresses" class="primary">↻ Refresh scan</button><button id="addressLocate">Locate me</button></div>
     <div id="addressScanSummary" class="scanSummary" aria-live="polite">Waiting for GPS location…</div>
@@ -218,17 +218,17 @@
 
 <div class="sheet" id="guideSheet" hidden>
   <div class="card scroll guideCard">
-    <div class="guideHead"><div><div class="eyebrow">NIGHT DELIVERY · HELP CENTRE</div><h2>User guide</h2></div><button id="closeGuide" aria-label="Close guide">Close</button></div>
-    <p class="guideIntro">A practical guidebook for planning and completing deliveries with Night Delivery.</p>
+    <div class="guideHead"><div><div class="eyebrow">PARCELPILOT · HELP CENTRE</div><h2>User guide</h2></div><button id="closeGuide" aria-label="Close guide">Close</button></div>
+    <p class="guideIntro">A practical guidebook for planning and completing deliveries with ParcelPilot.</p>
     <section class="guideSection"><h3>1. Map controls</h3><ul><li><b>Locate</b> centres the map on your current GPS position. Allow location access when prompted.</li><li><b>Scan radius</b> controls the radius used by nearby building highlights and Address Radar.</li><li><b>Address Scan</b> lists mapped houses and buildings around your moving GPS position, on both sides of the road.</li><li><b>Mixed / Yellow / Green / Cyan</b> changes the highlight colour.</li><li><b>Glow on</b> toggles the nearby-building highlight.</li><li>Use the three bottom pages: <b>Route</b>, <b>Live View</b> and <b>Address Scan</b>. Guidebook, Live Navigation and Simulate Route remain in Route tools. <b>Offline</b> manages downloaded map areas.</li></ul></section>
     <section class="guideSection"><h3>2. One-stop navigation</h3><ol><li>Open <b>Route</b>.</li><li>Keep <b>My location</b> as the start, or search/pick a start point.</li><li>Enter one destination and choose the matching address result.</li><li>Tap <b>Find route</b> to draw the route, then <b>Google Maps</b> to open external turn-by-turn navigation.</li></ol></section>
     <section class="guideSection"><h3>3. Multiple stops</h3><ol><li>Add destinations one at a time, or use <b>Paste list</b> with one address per line.</li><li>Choose an optimization mode and tap <b>Optimize order</b>.</li><li>Tap <b>Find route</b> to refresh the route, or use <b>Next stop</b> in the route bar.</li><li>Mark a stop complete with its checkmark. Completed stops stay completed; the next unfinished stop is highlighted.</li><li>Use the up/down arrows to manually adjust the stop sequence. Save frequently used routes on this device.</li></ol></section>
     <section class="guideSection"><h3>4. Live navigation vs. route simulation</h3><p><b>Start Live Navigation</b> uses your phone GPS to keep the map centred on your real position and show distance to the next stop. It can flag when you appear far from the planned route. It does not provide spoken instructions or automatically control your vehicle. For actual turn-by-turn guidance, tap <b>Google Maps</b>; Google Maps supplies live traffic, voice prompts and rerouting. <b>Simulate route</b> is only a demonstration that animates a location arrow along the planned route. It does not use GPS movement.</p></section>
-    <section class="guideSection"><h3>5. Google Maps interaction</h3><p><b>Google Maps</b> sends the next batch of up to eight stops to Google Maps for navigation. Google Maps handles live traffic, turn-by-turn instructions and its own rerouting. Return to Night Delivery to mark stops complete and continue with the next batch.</p></section>
+    <section class="guideSection"><h3>5. Google Maps interaction</h3><p><b>Google Maps</b> sends the next batch of up to eight stops to Google Maps for navigation. Google Maps handles live traffic, turn-by-turn instructions and its own rerouting. Return to ParcelPilot to mark stops complete and continue with the next batch.</p></section>
     <section class="guideSection"><h3>6. Offline maps and saved routes</h3><p>Download a map area while online using <b>Offline</b>. Previously downloaded map tiles can remain available without a connection. Saved routes and stop completion are stored locally on this device. Address search, fresh route calculations and Google Maps handoff generally require an internet connection. Download the area before your shift and check it while still online.</p></section>
     <section class="guideSection"><h3>7. Route optimization methods</h3><ul><li><b>Shortest time:</b> uses OSRM's driving-time trip optimization to estimate a fast stop sequence. It does not include live traffic.</li><li><b>Shortest distance:</b> uses the road-network distance matrix, then improves the stop order with a nearest-neighbour and 2-opt search. This is an estimate, not a proof of the global optimum.</li><li><b>Safer turns (beta):</b> tests a limited set of alternative stop orders and scores route steps with penalties for left turns and U-turns. In Canada and the US, reducing difficult left turns can sometimes reduce exposure to crossing traffic. This is only a proxy: it does not know every signal, driveway, pedestrian condition, parking restriction or road hazard, and cannot guarantee a safer route.</li></ul><p class="guideNote">All three modes rely on the available road network and routing service. Follow posted signs, local laws and your own judgement. A route optimization result is a suggestion, not a safety certification.</p></section>
     <section class="guideSection"><h3>8. Live nearby address radar</h3><p>Address Scan requests mapped house/building addresses around your current GPS position and refreshes as you move. It shows addresses on both sides of the road, sorts them by distance, and estimates left/right using your GPS direction of travel. Side information may be unclear while stationary or when GPS heading is unavailable. Address availability depends on OpenStreetMap coverage; it cannot invent missing building, apartment or suite numbers.</p></section>
-    <section class="guideSection"><h3>9. House and building numbers</h3><p>When address search returns an exact house or building number, Night Delivery places the label inside a matching building footprint when the map data supports it. For high-rises where a footprint or address tag is missing from the map tiles, it displays the number at the exact geocoder address point instead of guessing a neighbouring building. Apartment or suite numbers are only shown when the address provider returns them; they are never inferred.</p></section>
+    <section class="guideSection"><h3>9. House and building numbers</h3><p>When address search returns an exact house or building number, ParcelPilot places the label inside a matching building footprint when the map data supports it. For high-rises where a footprint or address tag is missing from the map tiles, it displays the number at the exact geocoder address point instead of guessing a neighbouring building. Apartment or suite numbers are only shown when the address provider returns them; they are never inferred.</p></section>
     <div class="row"><button id="closeGuideBottom" class="primary">Got it</button></div>
   </div>
 </div>
