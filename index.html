@@ -411,8 +411,8 @@
     });
     map.on('zoomend', updateStatus);
     map.on('click', onMapClick);
-    map.on('idle', updateHighlight);
-    map.on('sourcedata', function (e) { if (e.sourceId === srcName && e.isSourceLoaded) updateHighlight(); });
+    map.on('idle', function () { updateHighlight(); drawStops(); });
+    map.on('sourcedata', function (e) { if (e.sourceId === srcName && e.isSourceLoaded) { updateHighlight(); drawStops(); } });
     map.on('error', function (e) {
       var er = e && e.error;
       if (er && !er.status) { errMsg = 'Map error: ' + String(er.message || er).slice(0, 70); statusEl.textContent = errMsg; }
@@ -627,10 +627,44 @@
       feats.push({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [st.lng, st.lat] } });
     });
     map.getSource('stops').setData({ type: 'FeatureCollection', features: feats });
+    // Place destination house numbers inside the matching building footprint,
+    // never at the geocoder's street/entrance coordinate by default.
     var numberFeatures = [];
+    function inRing(pt, ring) {
+      var inside = false;
+      for (var a = 0, b = ring.length - 1; a < ring.length; b = a++) {
+        var xi = ring[a][0], yi = ring[a][1], xj = ring[b][0], yj = ring[b][1];
+        if (((yi > pt[1]) !== (yj > pt[1])) && pt[0] < (xj - xi) * (pt[1] - yi) / ((yj - yi) || 1e-12) + xi) inside = !inside;
+      }
+      return inside;
+    }
+    function insideBuildingPoint(poly, anchor) {
+      var outer = poly && poly[0];
+      if (!outer || outer.length < 4 || !inRing(anchor, outer)) return null;
+      for (var h = 1; h < poly.length; h++) if (inRing(anchor, poly[h])) return null;
+      // The exact address coordinate is already inside the footprint; nudge
+      // toward the polygon's interior centre to keep the label legible.
+      var sx = 0, sy = 0, n = outer.length - 1;
+      for (var i = 0; i < n; i++) { sx += outer[i][0]; sy += outer[i][1]; }
+      var cx = sx / n, cy = sy / n;
+      if (inRing([cx, cy], outer)) return [cx, cy];
+      return anchor;
+    }
+    var buildingFeatures = [];
+    try { if (srcName) buildingFeatures = map.querySourceFeatures(srcName, { sourceLayer: 'building' }) || []; } catch (e) {}
     rt.stops.forEach(function (st) {
-      if (st.housenumber) numberFeatures.push({ type: 'Feature', properties: { number: String(st.housenumber) },
-        geometry: { type: 'Point', coordinates: [st.lng, st.lat] } });
+      if (!st.housenumber) return;
+      var anchor = [st.lng, st.lat], chosen = null;
+      for (var bi = 0; bi < buildingFeatures.length && !chosen; bi++) {
+        var g = buildingFeatures[bi].geometry;
+        if (!g) continue;
+        var polys = g.type === 'Polygon' ? [g.coordinates] : (g.type === 'MultiPolygon' ? g.coordinates : []);
+        for (var pi2 = 0; pi2 < polys.length && !chosen; pi2++) chosen = insideBuildingPoint(polys[pi2], anchor);
+      }
+      // No footprint containing the exact geocoder point? Do not put a false
+      // house number on a neighbouring building or in the road.
+      if (chosen) numberFeatures.push({ type: 'Feature', properties: { number: String(st.housenumber) },
+        geometry: { type: 'Point', coordinates: chosen } });
     });
     if (map.getSource('destnums')) map.getSource('destnums').setData({ type: 'FeatureCollection', features: numberFeatures });
   }
@@ -857,7 +891,7 @@
       .catch(function () { if (!auto) rinfo('No route found. Check the places, or try again in a moment.'); });
   }
 
-  // Suggest a good visiting order (nearest-first, solved by the free routing server).
+  // Suggest the least estimated driving-time visiting order using OSRM's duration-based trip optimization.
   function suggestOrder() {
     var f = fromPoint(), p = pendingIdx();
     if (!f) { rinfo('Waiting for your location. Or set a start address.'); return; }
@@ -865,7 +899,7 @@
     if (!navigator.onLine) { rinfo('Suggesting an order needs internet.'); return; }
     var pts = [f].concat(p.map(function (i) { return rt.stops[i]; }));
     rinfo('Working out a good order\u2026');
-    fetch(OSRM + 'trip/v1/driving/' + coordStr(pts) + '?roundtrip=false&source=first&destination=any&overview=false')
+    fetch(OSRM + 'trip/v1/driving/' + coordStr(pts) + '?roundtrip=false&source=first&destination=any&overview=false&steps=false')
       .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
       .then(function (j) {
         if (j.code !== 'Ok' || !j.waypoints || j.waypoints.length !== pts.length) throw new Error('none');
@@ -874,7 +908,7 @@
         var doneStops = rt.stops.filter(function (st) { return st.done; });
         rt.stops = doneStops.concat(order.map(function (o) { return rt.stops[o.si]; }));
         changed();
-        rinfo('Order updated.');
+        rinfo('Fastest estimated driving-time order applied. Recalculating route…');
         findRoute(false);
       })
       .catch(function () { rinfo('Could not suggest an order right now. Try again in a moment.'); });

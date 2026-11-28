@@ -1,4 +1,4 @@
-const STATIC = 'nd-static-v3';
+const STATIC = 'nd-static-v4';
 const MAP = 'nd-map-v1';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-512.png', 'apple-touch-icon.png'];
 const LIBS = [
