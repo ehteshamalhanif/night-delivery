@@ -49,19 +49,59 @@
   #prog { min-height: 20px; margin: 0 0 8px; color: #ffe9a8; }
   #saved { margin: 0 0 12px; color: #aab3bf; font-size: 13px; }
   .bottom button { padding: 9px 12px; }
+  .grp { display: flex; gap: 6px; pointer-events: none; }
+  .grp > * { pointer-events: auto; }
+  .card.scroll { max-height: 84vh; overflow-y: auto; }
+  .card label { display: block; margin: 0 0 4px; color: #aab3bf; font-size: 13px; }
+  .card input { flex: 1; min-width: 0; box-sizing: border-box; background: #0e1218; color: #e8edf4;
+                border: 1px solid #2d333d; border-radius: 12px; padding: 10px 12px; font-size: 16px; }
+  .res { display: block; width: 100%; text-align: left; border-radius: 12px; margin: 0 0 6px; padding: 10px 12px;
+         font-size: 13px; background: #232a35; color: #e8edf4; }
+  #rinfo { min-height: 18px; margin: 0 0 10px; color: #ffe9a8; }
+  button.primary { background: #ffb84d !important; color: #412402; }
+  .rbar { position: fixed; z-index: 12; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px);
+          background: rgba(22,27,34,.96); border-radius: 16px; padding: 10px; }
+  .rbar[hidden] { display: none; }
+  .rbar .sum { color: #ffe9a8; font: 500 14px -apple-system, system-ui, sans-serif; margin: 0 0 8px; }
+  .rbar .row { margin: 0; }
+  .rbar button { flex: 1; padding: 8px 4px; font-size: 13px; background: #232a35; }
 </style>
 </head>
 <body>
 <div id="map"></div>
 <div class="bar">
   <div class="chip" id="status">Loading map…</div>
-  <button id="glow" class="on">Glow on</button>
+  <div class="grp"><button id="offline">Offline</button><button id="glow" class="on">Glow on</button></div>
 </div>
 <div class="bottom">
   <button id="locate">Locate</button>
   <button id="range">Range 30 m</button>
   <button id="color">Mixed</button>
-  <button id="offline">Offline</button>
+  <button id="route">Route</button>
+</div>
+<div class="rbar" id="rbar" hidden>
+  <div class="sum" id="rsum"></div>
+  <div class="row">
+    <button id="viewA">View A</button>
+    <button id="viewB">View B</button>
+    <button id="viewAll">Overview</button>
+    <button id="rgmaps">Google Maps</button>
+  </div>
+</div>
+<div class="sheet" id="rsheet" hidden>
+  <div class="card scroll">
+    <h2>Route</h2>
+    <label>From (A)</label>
+    <div class="row"><input id="fromIn" placeholder="Address or place" autocomplete="off"><button id="fromGo" style="flex:0 0 auto">Search</button></div>
+    <div class="row"><button id="fromMe">My location</button><button id="fromPick">Pick on map</button></div>
+    <label>To (B)</label>
+    <div class="row"><input id="toIn" placeholder="Address or place" autocomplete="off"><button id="toGo" style="flex:0 0 auto">Search</button></div>
+    <div class="row"><button id="toPick">Pick on map</button></div>
+    <div id="results"></div>
+    <div id="rinfo"></div>
+    <div class="row"><button id="findRoute" class="primary">Find route</button><button id="clearRoute">Clear</button></div>
+    <div class="row"><button id="gmaps">Open in Google Maps</button><button id="closeRoute">Close</button></div>
+  </div>
 </div>
 <div class="sheet" id="sheet" hidden>
   <div class="card">
@@ -115,11 +155,11 @@
 
   var srcName = null, hlSig = '';
 
-  function ringTouches(ring, R) {
-    var kx = 111320 * Math.cos(userPos.lat * Math.PI / 180), ky = 110540;
+  function ringTouches(ring, R, C) {
+    var kx = 111320 * Math.cos(C.lat * Math.PI / 180), ky = 110540;
     var n = ring.length, pts = new Array(n), minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9, i, j;
     for (i = 0; i < n; i++) {
-      var x = (ring[i][0] - userPos.lng) * kx, y = (ring[i][1] - userPos.lat) * ky;
+      var x = (ring[i][0] - C.lng) * kx, y = (ring[i][1] - C.lat) * ky;
       pts[i] = [x, y];
       if (x < minx) minx = x; if (x > maxx) maxx = x;
       if (y < miny) miny = y; if (y > maxy) maxy = y;
@@ -153,11 +193,25 @@
     return { color: rgb(base), edge: rgb(base, 70) };
   }
 
-  // Fill only the buildings that touch the circle around the user.
+  // Route state: A = From (my location by default), B = To.
+  var rt = { from: null, to: null, fromMe: true, geom: null, dist: 0, dur: 0 };
+  function fromPoint() { return rt.fromMe ? userPos : rt.from; }
+  // Places that glow: my location, plus A and B.
+  function centers() {
+    var a = [];
+    if (userPos) a.push(userPos);
+    var f = fromPoint();
+    if (f && f !== userPos) a.push(f);
+    if (rt.to) a.push(rt.to);
+    return a;
+  }
+
+  // Fill only the buildings that touch a circle around me, A or B.
   function updateHighlight() {
     if (!map || !srcName || !map.getSource('hl')) return;
     var fc = { type: 'FeatureCollection', features: [] };
-    if (glowOn && userPos) {
+    var cs = centers();
+    if (glowOn && cs.length) {
       try {
         var feats = map.querySourceFeatures(srcName, { sourceLayer: 'building' });
         var R = ranges[ri];
@@ -166,24 +220,30 @@
           if (!g) return;
           var polys = g.type === 'Polygon' ? [g.coordinates] : (g.type === 'MultiPolygon' ? g.coordinates : []);
           polys.forEach(function (poly) {
-            if (poly[0] && ringTouches(poly[0], R)) {
-              fc.features.push({ type: 'Feature', properties: colorProps(poly[0]), geometry: { type: 'Polygon', coordinates: poly } });
+            if (!poly[0]) return;
+            for (var k = 0; k < cs.length; k++) {
+              if (ringTouches(poly[0], R, cs[k])) {
+                fc.features.push({ type: 'Feature', properties: colorProps(poly[0]), geometry: { type: 'Polygon', coordinates: poly } });
+                break;
+              }
             }
           });
         });
       } catch (e) {}
     }
-    var sig = [fc.features.length, ranges[ri], glowOn, userPos ? userPos.lat.toFixed(6) + userPos.lng.toFixed(6) : '', pi].join('|');
+    var sig = [fc.features.length, ranges[ri], glowOn, pi, cs.map(function (c) { return c.lat.toFixed(5) + c.lng.toFixed(5); }).join(',')].join('|');
     if (sig !== hlSig) { hlSig = sig; map.getSource('hl').setData(fc); }
   }
 
   function updateGlow() {
     if (!map || !map.getLayer('hn-glow')) return;
     var ring = { type: 'FeatureCollection', features: [] };
-    if (glowOn && userPos) {
-      var poly = circlePoly(userPos.lat, userPos.lng, ranges[ri]);
-      map.setFilter('hn-glow', ['within', poly]);
-      ring.features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: poly.coordinates[0] } });
+    var cs = centers();
+    if (glowOn && cs.length) {
+      var polys = cs.map(function (c) { return circlePoly(c.lat, c.lng, ranges[ri]); });
+      var filt = polys.length === 1 ? ['within', polys[0]] : ['any'].concat(polys.map(function (p) { return ['within', p]; }));
+      map.setFilter('hn-glow', filt);
+      polys.forEach(function (p) { ring.features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: p.coordinates[0] } }); });
     } else {
       map.setFilter('hn-glow', NONE);
     }
@@ -261,6 +321,10 @@
         filter: ['!', ['in', ['get', 'class'], ['literal', ['rail', 'transit', 'ferry', 'aerialway']]]],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#262c35', 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 12, 0.5, 20, 14] } },
+      { id: 'route-glow', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#ffd54a', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 7, 16, 20, 20, 32], 'line-blur': 8, 'line-opacity': 0.6 } },
+      { id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#fff3c4', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 16, 6, 20, 10] } },
       { id: 'bld', type: 'fill', source: src, 'source-layer': 'building', minzoom: 13,
         paint: { 'fill-color': '#1b1f27', 'fill-outline-color': '#2d333d' } },
       { id: 'hl-glow', type: 'line', source: 'hl',
@@ -275,6 +339,11 @@
         layout: { 'symbol-placement': 'line', 'symbol-spacing': 260, 'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']],
                   'text-font': F.bold, 'text-size': zSize(13, 19), 'text-letter-spacing': 0.04 },
         paint: { 'text-color': '#e8edf4', 'text-halo-color': '#0e1218', 'text-halo-width': 2.2 } },
+      { id: 'stops-circle', type: 'circle', source: 'stops',
+        paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 11, 18, 17], 'circle-color': ['get', 'color'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.5 } },
+      { id: 'stops-label', type: 'symbol', source: 'stops',
+        layout: { 'text-field': ['get', 'label'], 'text-font': F.bold, 'text-size': 15, 'text-allow-overlap': true, 'text-ignore-placement': true },
+        paint: { 'text-color': '#0a0f18' } },
       { id: 'hn-glow', type: 'symbol', source: src, 'source-layer': 'housenumber', minzoom: 16, filter: NONE,
         layout: { 'text-field': ['get', 'housenumber'], 'text-font': F.bold, 'text-size': zSize(16, 30), 'text-allow-overlap': true, 'text-ignore-placement': true },
         paint: { 'text-color': '#0a0f18', 'text-halo-color': '#ffffff', 'text-halo-width': 2.5 } },
@@ -283,6 +352,8 @@
     ];
     style.sources.ring = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
     style.sources.hl = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
+    style.sources.route = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
+    style.sources.stops = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
     style.sources.me = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
     srcName = src;
     delete style.sprite;
@@ -294,10 +365,12 @@
     map.touchZoomRotate.disableRotation();
     map.on('load', function () {
       addVehicle();
+      restoreRoute();
       statusEl.textContent = userPos ? statusText() : 'Finding your location…';
       updateGlow();
     });
     map.on('zoomend', updateStatus);
+    map.on('click', onMapClick);
     map.on('idle', updateHighlight);
     map.on('sourcedata', function (e) { if (e.sourceId === srcName && e.isSourceLoaded) updateHighlight(); });
     map.on('error', function (e) {
@@ -352,7 +425,7 @@
     img.src = VAN_SRC;
   }
 
-  var VER = 'v1.0';
+  var VER = 'v2.0';
   var MAPC = 'nd-map-v1';
   var STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
   var tileJsonUrl = null, tileList = null, glyphTemplate = null, fontNames = [];
@@ -480,6 +553,164 @@
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
   }
 
+  // ---------- Route (Phase 2) ----------
+  var emptyFC = { type: 'FeatureCollection', features: [] };
+  var routeSheet = document.getElementById('rsheet');
+  var rbar = document.getElementById('rbar');
+  var pickMode = null;
+  function rinfo(t) { document.getElementById('rinfo').textContent = t; }
+  function shortLabel(t) { return String(t || '').split(',').slice(0, 2).join(',').trim(); }
+
+  function drawLine() {
+    if (!map || !map.getSource('route')) return;
+    map.getSource('route').setData(rt.geom ? { type: 'Feature', properties: {}, geometry: rt.geom } : emptyFC);
+  }
+  function drawStops() {
+    if (!map || !map.getSource('stops')) return;
+    var feats = [], f = fromPoint();
+    if (f && (rt.to || !rt.fromMe)) feats.push({ type: 'Feature', properties: { label: 'A', color: '#7CFF9B' }, geometry: { type: 'Point', coordinates: [f.lng, f.lat] } });
+    if (rt.to) feats.push({ type: 'Feature', properties: { label: 'B', color: '#FF7A7A' }, geometry: { type: 'Point', coordinates: [rt.to.lng, rt.to.lat] } });
+    map.getSource('stops').setData({ type: 'FeatureCollection', features: feats });
+  }
+  function showBar() {
+    if (!rt.geom) { rbar.hidden = true; return; }
+    document.getElementById('rsum').textContent = (rt.dist / 1000).toFixed(1) + ' km \u00b7 ' + Math.max(1, Math.round(rt.dur / 60)) + ' min by road';
+    rbar.hidden = false;
+  }
+  function saveRoute() {
+    try { localStorage.setItem('nd_route', JSON.stringify(rt)); } catch (e) {}
+  }
+  function restoreRoute() {
+    try {
+      var r = JSON.parse(localStorage.getItem('nd_route') || 'null');
+      if (!r) return;
+      rt = r;
+      document.getElementById('fromIn').value = rt.fromMe ? 'My location' : shortLabel(rt.from && rt.from.label);
+      document.getElementById('toIn').value = rt.to ? shortLabel(rt.to.label) : '';
+      drawLine(); drawStops(); showBar(); updateGlow();
+    } catch (e) {}
+  }
+
+  function fitRoute() {
+    if (!rt.geom) return;
+    var b = new maplibregl.LngLatBounds();
+    rt.geom.coordinates.forEach(function (c) { b.extend(c); });
+    map.fitBounds(b, { padding: { top: 130, bottom: 190, left: 50, right: 50 }, maxZoom: 17.5, duration: 800 });
+  }
+  function flyTo(p) { if (p) map.flyTo({ center: [p.lng, p.lat], zoom: 18, duration: 900 }); }
+
+  function geocode(q) {
+    var vb = userPos ? '&viewbox=' + [userPos.lng - 0.6, userPos.lat + 0.6, userPos.lng + 0.6, userPos.lat - 0.6].join(',') : '';
+    return fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5' + vb + '&q=' + encodeURIComponent(q))
+      .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); });
+  }
+  function setPoint(which, p) {
+    if (which === 'from') { rt.from = p; rt.fromMe = false; } else { rt.to = p; }
+    document.getElementById(which === 'from' ? 'fromIn' : 'toIn').value = shortLabel(p.label);
+    drawStops(); updateGlow();
+  }
+  function showResults(list, which) {
+    var box = document.getElementById('results');
+    box.innerHTML = '';
+    if (!list.length) { box.textContent = 'No matches. Try adding the city name.'; return; }
+    list.forEach(function (r) {
+      var b = document.createElement('button');
+      b.className = 'res';
+      b.textContent = r.display_name;
+      b.onclick = function () { setPoint(which, { lat: parseFloat(r.lat), lng: parseFloat(r.lon), label: r.display_name }); box.innerHTML = ''; rinfo('Set. Now tap Find route.'); };
+      box.appendChild(b);
+    });
+  }
+  function search(which) {
+    var q = document.getElementById(which === 'from' ? 'fromIn' : 'toIn').value.trim();
+    if (!q || q === 'My location') { rinfo('Type an address or place first.'); return; }
+    if (!navigator.onLine) { rinfo('Searching needs internet.'); return; }
+    rinfo('Searching\u2026');
+    geocode(q).then(function (list) { rinfo(''); showResults(list, which); })
+      .catch(function () { rinfo('Search is busy. Wait a few seconds and try again.'); });
+  }
+
+  function onMapClick(e) {
+    if (!pickMode) return;
+    var which = pickMode;
+    pickMode = null;
+    map.getCanvas().style.cursor = '';
+    setPoint(which, { lat: e.lngLat.lat, lng: e.lngLat.lng, label: 'Pinned point' });
+    routeSheet.hidden = false;
+    rinfo('Pinned. Now tap Find route.');
+  }
+  function startPick(which) {
+    pickMode = which;
+    routeSheet.hidden = true;
+    map.getCanvas().style.cursor = 'crosshair';
+    statusEl.textContent = 'Tap the map to set ' + (which === 'from' ? 'A (From)' : 'B (To)');
+  }
+
+  function findRoute() {
+    var f = fromPoint(), t = rt.to;
+    if (!f) { rinfo('Waiting for your location. Or set A with an address.'); return; }
+    if (!t) { rinfo('Set B (To) first.'); return; }
+    if (!navigator.onLine) { rinfo('Finding a route needs internet.'); return; }
+    rinfo('Finding route\u2026');
+    fetch('https://router.project-osrm.org/route/v1/driving/' + f.lng + ',' + f.lat + ';' + t.lng + ',' + t.lat + '?overview=full&geometries=geojson')
+      .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
+      .then(function (j) {
+        if (!j.routes || !j.routes[0]) throw new Error('none');
+        var r0 = j.routes[0];
+        rt.geom = r0.geometry; rt.dist = r0.distance; rt.dur = r0.duration;
+        if (rt.fromMe) rt.from = { lat: f.lat, lng: f.lng, label: 'My location' };
+        saveRoute(); drawLine(); drawStops(); showBar(); updateGlow();
+        rinfo('');
+        routeSheet.hidden = true;
+        fitRoute();
+      })
+      .catch(function () { rinfo('No route found. Check both places, or try again in a moment.'); });
+  }
+
+  function clearRoute() {
+    rt = { from: null, to: null, fromMe: true, geom: null, dist: 0, dur: 0 };
+    document.getElementById('fromIn').value = 'My location';
+    document.getElementById('toIn').value = '';
+    document.getElementById('results').innerHTML = '';
+    try { localStorage.removeItem('nd_route'); } catch (e) {}
+    drawLine(); drawStops(); showBar(); updateGlow();
+    rinfo('Route cleared.');
+  }
+
+  function gmapsUrl() {
+    if (!rt.to) return null;
+    var u = 'https://www.google.com/maps/dir/?api=1&destination=' + rt.to.lat + ',' + rt.to.lng + '&travelmode=driving';
+    if (!rt.fromMe && rt.from) u += '&origin=' + rt.from.lat + ',' + rt.from.lng;
+    return u;
+  }
+  function openGmaps() {
+    var u = gmapsUrl();
+    if (!u) { rinfo('Set B (To) first.'); return; }
+    window.open(u, '_blank');
+  }
+
+  document.getElementById('fromIn').value = 'My location';
+  document.getElementById('route').onclick = function () { routeSheet.hidden = false; };
+  document.getElementById('closeRoute').onclick = function () { routeSheet.hidden = true; };
+  document.getElementById('fromGo').onclick = function () { search('from'); };
+  document.getElementById('toGo').onclick = function () { search('to'); };
+  document.getElementById('fromIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') search('from'); });
+  document.getElementById('toIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') search('to'); });
+  document.getElementById('fromMe').onclick = function () {
+    rt.fromMe = true; rt.from = null;
+    document.getElementById('fromIn').value = 'My location';
+    drawStops(); updateGlow(); rinfo('A is your location.');
+  };
+  document.getElementById('fromPick').onclick = function () { startPick('from'); };
+  document.getElementById('toPick').onclick = function () { startPick('to'); };
+  document.getElementById('findRoute').onclick = findRoute;
+  document.getElementById('clearRoute').onclick = clearRoute;
+  document.getElementById('gmaps').onclick = openGmaps;
+  document.getElementById('rgmaps').onclick = openGmaps;
+  document.getElementById('viewA').onclick = function () { flyTo(fromPoint()); };
+  document.getElementById('viewB').onclick = function () { flyTo(rt.to); };
+  document.getElementById('viewAll').onclick = fitRoute;
+
   loadJSON(STYLE_URL)
     .then(start)
     .catch(function () {
@@ -496,6 +727,7 @@
       else if (hd > 200 && hd < 340) vanDir = 'van-l';
     }
     updateMe();
+    if (rt.fromMe && rt.to) drawStops();
     if (!centered) { centered = true; map.jumpTo({ center: [userPos.lng, userPos.lat], zoom: 19 }); }
     updateGlow();
     updateStatus();
