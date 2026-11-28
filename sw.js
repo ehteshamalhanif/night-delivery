@@ -1,4 +1,4 @@
-const STATIC = 'nd-static-v10-1-parcelpilot';
+const STATIC = 'nd-static-v10-2-parcelpilot';
 const MAP = 'nd-map-v1';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-512.png', 'apple-touch-icon.png'];
 const LIBS = [

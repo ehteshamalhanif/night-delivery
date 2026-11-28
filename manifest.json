@@ -1,7 +1,7 @@
 {
   "name": "ParcelPilot",
   "short_name": "ParcelPilot",
-  "description": "Smart parcel delivery route planning, live navigation, and nearby address scanning.",
+  "description": "ParcelPilot v10.2 \u2014 parcel delivery route planning, live navigation, and address scanning.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

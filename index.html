@@ -75,12 +75,15 @@
   .rbar { position: fixed; z-index: 25; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 88px);
           background: rgba(22,27,34,.96); border-radius: 16px; padding: 10px; }
   .rbar[hidden] { display: none; }
+  body.routebar-open .bottom { bottom: calc(env(safe-area-inset-bottom, 0px) + 178px); }
+  #liveAlert { position:fixed; z-index:12; left:12px; right:12px; top:calc(env(safe-area-inset-top,0px) + 58px); padding:7px 10px; border-radius:10px; background:rgba(22,27,34,.92); color:#ffd38a; font:12px/1.35 -apple-system,system-ui,sans-serif; pointer-events:none; display:none; }
+  #liveAlert.show { display:block; }
   .rbar .sum { color: #ffe9a8; font: 500 14px -apple-system, system-ui, sans-serif; margin: 0 0 8px; }
   .rbar .row { margin: 0; flex-wrap:wrap; }
   .liveControls { display:flex; gap:6px; margin-top:7px; } .liveControls button { flex:1; font-size:12px; padding:9px 5px; }
   #liveStatus { color:#b9d9ff; font:12px -apple-system,system-ui,sans-serif; padding:5px 2px 0; }
   .rbar button.primary { background:#ffb84d !important; color:#241707; }
-  @media(max-width:430px){ .rbar .row button{font-size:11px;padding:8px 3px;} .bottom{left:8px;right:8px;gap:5px;} .bottom button{font-size:12px;padding:8px 9px;} .rangeWrap select{max-width:68px;} }
+  @media(max-width:430px){ .rbar .row button{font-size:11px;padding:8px 3px;} .bottom{left:8px;right:8px;gap:5px;} .bottom button{font-size:11px;padding:8px 7px;} .rangeWrap select{max-width:68px;} body.routebar-open .bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 178px);} }
   .rbar button { flex: 1; padding: 8px 4px; font-size: 13px; background: #232a35; }
   .card textarea { width: 100%; box-sizing: border-box; background: #0e1218; color: #e8edf4; border: 1px solid #2d333d;
                    border-radius: 12px; padding: 10px 12px; font-size: 16px; margin: 0 0 8px; font-family: inherit; }
@@ -120,6 +123,7 @@
 </head>
 <body>
 <div id="map"></div>
+<div id="liveAlert" role="status" aria-live="polite"></div>
 <div class="bar">
   <div class="chip" id="status">Loading map…</div>
   <div class="grp"><button id="offline">Offline</button><button id="glow" class="on">Glow on</button></div>
@@ -228,7 +232,8 @@
     <section class="guideSection"><h3>6. Offline maps and saved routes</h3><p>Download a map area while online using <b>Offline</b>. Previously downloaded map tiles can remain available without a connection. Saved routes and stop completion are stored locally on this device. Address search, fresh route calculations and Google Maps handoff generally require an internet connection. Download the area before your shift and check it while still online.</p></section>
     <section class="guideSection"><h3>7. Route optimization methods</h3><ul><li><b>Shortest time:</b> uses OSRM's driving-time trip optimization to estimate a fast stop sequence. It does not include live traffic.</li><li><b>Shortest distance:</b> uses the road-network distance matrix, then improves the stop order with a nearest-neighbour and 2-opt search. This is an estimate, not a proof of the global optimum.</li><li><b>Safer turns (beta):</b> tests a limited set of alternative stop orders and scores route steps with penalties for left turns and U-turns. In Canada and the US, reducing difficult left turns can sometimes reduce exposure to crossing traffic. This is only a proxy: it does not know every signal, driveway, pedestrian condition, parking restriction or road hazard, and cannot guarantee a safer route.</li></ul><p class="guideNote">All three modes rely on the available road network and routing service. Follow posted signs, local laws and your own judgement. A route optimization result is a suggestion, not a safety certification.</p></section>
     <section class="guideSection"><h3>8. Live nearby address radar</h3><p>Address Scan requests mapped house/building addresses around your current GPS position and refreshes as you move. It shows addresses on both sides of the road, sorts them by distance, and estimates left/right using your GPS direction of travel. Side information may be unclear while stationary or when GPS heading is unavailable. Address availability depends on OpenStreetMap coverage; it cannot invent missing building, apartment or suite numbers.</p></section>
-    <section class="guideSection"><h3>9. House and building numbers</h3><p>When address search returns an exact house or building number, ParcelPilot places the label inside a matching building footprint when the map data supports it. For high-rises where a footprint or address tag is missing from the map tiles, it displays the number at the exact geocoder address point instead of guessing a neighbouring building. Apartment or suite numbers are only shown when the address provider returns them; they are never inferred.</p></section>
+    <section class="guideSection"><h3>9. Privacy and background behavior</h3><p>While the app is open, your GPS position is sent to Overpass approximately every 12 seconds for nearby mapped addresses. Address searches are sent to Nominatim and Photon; route calculations are sent to OSRM. These are external services, not private/offline lookups. iOS may pause a web app when the screen is locked or when you switch to another app. Screen Wake Lock can help keep the display awake while ParcelPilot is active, but it does not provide background tracking and cannot override iOS power or app suspension.</p></section>
+    <section class="guideSection"><h3>10. House and building numbers</h3><p>When address search returns an exact house or building number, ParcelPilot places the label inside a matching building footprint when the map data supports it. For high-rises where a footprint or address tag is missing from the map tiles, it displays the number at the exact geocoder address point instead of guessing a neighbouring building. Apartment or suite numbers are only shown when the address provider returns them; they are never inferred.</p></section>
     <div class="row"><button id="closeGuideBottom" class="primary">Got it</button></div>
   </div>
 </div>
@@ -400,7 +405,7 @@
     updateColors();
   };
   document.getElementById('locate').onclick = function () {
-    if (map && userPos) map.easeTo({ center: [userPos.lng, userPos.lat], zoom: Math.max(map.getZoom(), 19) });
+    if (map && userPos) map.easeTo({ center: [userPos.lng, userPos.lat], zoom: Math.max(map.getZoom(), 19), bearing: 0, pitch: 0, duration: 450 });
   };
 
   function fontsFrom(style) {
@@ -516,6 +521,22 @@
   var heading = 0, previousGps = null;
   var sim = { active:false, paused:false, frame:0, started:0, elapsed:0, duration:0, coords:[], cumulative:[], total:0, lastIndex:0 };
   var liveNav = { active:false, lastCamera:0, offRoute:false };
+  var screenWakeLock = null, wakeRequested = false, lastGpsAt = 0, gpsWatchTimer = null;
+  function liveOrSimActive(){ return !!(liveNav.active || sim.active); }
+  function wakeMessage(text){ var el=document.getElementById('liveAlert'); if(el){el.textContent=text;el.classList.add('show');} }
+  function requestScreenWakeLock(){
+    wakeRequested = true;
+    if (!('wakeLock' in navigator) || !navigator.wakeLock || !navigator.wakeLock.request) { wakeMessage('Screen Wake Lock is not supported here. Set iPhone Auto-Lock to Never during use.'); return Promise.resolve(false); }
+    return navigator.wakeLock.request('screen').then(function(lock){
+      screenWakeLock=lock; wakeMessage('Screen stays on');
+      lock.addEventListener('release',function(){ if(screenWakeLock===lock) screenWakeLock=null; if(wakeRequested && liveOrSimActive() && document.visibilityState==='visible') setTimeout(requestScreenWakeLock,250); });
+      return true;
+    }).catch(function(){ screenWakeLock=null; wakeMessage('Could not keep the screen awake. Set iPhone Auto-Lock to Never during use.'); return false; });
+  }
+  function releaseScreenWakeLock(){ wakeRequested=false; var lock=screenWakeLock; screenWakeLock=null; if(lock) lock.release().catch(function(){}); if(!liveOrSimActive()){var el=document.getElementById('liveAlert');if(el && /Screen stays on|Wake Lock|Auto-Lock/i.test(el.textContent)){el.textContent='';el.classList.remove('show');}} }
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible' && wakeRequested && liveOrSimActive()) requestScreenWakeLock(); });
+  function gpsFreshnessCheck(){ if(!liveNav.active) return; if(!lastGpsAt || Date.now()-lastGpsAt>20000){ wakeMessage('GPS paused or lost · Keep ParcelPilot open in the foreground.'); if(document.getElementById('liveStatus')) document.getElementById('liveStatus').textContent='GPS paused or lost'; } }
+  if(!gpsWatchTimer) gpsWatchTimer=setInterval(gpsFreshnessCheck,3000);
   function setVehiclePosition(lng, lat, bearing) {
     if (!map || !map.getSource('me')) return;
     map.getSource('me').setData({ type:'Feature', properties:{ bearing:Number.isFinite(bearing) ? bearing : 0 }, geometry:{ type:'Point', coordinates:[lng,lat] } });
@@ -538,7 +559,7 @@
     updateMe();
   }
 
-  var VER = 'v10 · Live Address Radar';
+  var VER = 'Live · v10.2';
   var MAPC = 'nd-map-v1';
   var STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
   var tileJsonUrl = null, tileList = null, glyphTemplate = null, fontNames = [];
@@ -558,10 +579,7 @@
     });
   }
 
-  function statusText() {
-    var base = (map && map.getZoom() < 17) ? 'Zoom in to see house numbers' : 'Live location \u00b7 ' + VER;
-    return base + (navigator.onLine ? '' : ' \u00b7 Offline');
-  }
+  function statusText() { return VER + (navigator.onLine ? '' : ' · Offline'); }
   window.addEventListener('online', function () { updateStatus(); });
   window.addEventListener('offline', function () { updateStatus(); });
 
@@ -620,7 +638,7 @@
       if (!tpl) throw new Error('no tiles');
       var urls = [];
       var dLat = km / 110.54, dLng = km / (111.32 * Math.cos(c.lat * Math.PI / 180));
-      for (var z = 12; z <= 17; z++) {
+      for (var z = 12; z <= 14; z++) {
         var x0 = lng2x(c.lng - dLng, z), x1 = lng2x(c.lng + dLng, z);
         var y0 = lat2y(c.lat + dLat, z), y1 = lat2y(c.lat - dLat, z);
         for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) {
@@ -687,6 +705,14 @@
     if (!map || !map.getSource('route')) return;
     map.getSource('route').setData(rt.geom ? { type: 'Feature', properties: {}, geometry: rt.geom } : emptyFC);
   }
+  var geoJSONSignatures = {};
+  function setGeoJSONIfChanged(sourceName, featureCollection) {
+    var signature = JSON.stringify(featureCollection);
+    if (geoJSONSignatures[sourceName] === signature) return false;
+    var source = map && map.getSource(sourceName);
+    if (!source) return false;
+    geoJSONSignatures[sourceName] = signature; source.setData(featureCollection); return true;
+  }
   function drawStops() {
     if (!map || !map.getSource('stops')) return;
     var feats = [], f = rt.fromMe ? (rt.routeFrom || null) : rt.from, p = pendingIdx(), next = p.length ? p[0] : -1;
@@ -699,7 +725,8 @@
       props.label = String(i + 1);
       feats.push({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [st.lng, st.lat] } });
     });
-    map.getSource('stops').setData({ type: 'FeatureCollection', features: feats });
+    var stopsFC = { type: 'FeatureCollection', features: feats };
+    setGeoJSONIfChanged('stops', stopsFC);
     // Place destination house numbers inside the matching building footprint,
     // never at the geocoder's street/entrance coordinate by default.
     var numberFeatures = [];
@@ -724,7 +751,8 @@
       return anchor;
     }
     var buildingFeatures = [];
-    try { if (srcName) buildingFeatures = map.querySourceFeatures(srcName, { sourceLayer: 'building' }) || []; } catch (e) {}
+    var hasHouseNumbers = rt.stops.some(function(st){ return !!st.housenumber; });
+    if (hasHouseNumbers) { try { if (srcName) buildingFeatures = map.querySourceFeatures(srcName, { sourceLayer: 'building' }) || []; } catch (e) {} }
     function featureHouseNumber(f) {
       var pr = f.properties || {};
       return String(pr.housenumber || pr.house_number || pr.addr_housenumber || pr['addr:housenumber'] || '').trim();
@@ -751,7 +779,7 @@
       for (var i = 0; i < outer.length - 1; i++) best = Math.min(best, segmentDistanceMeters(pt, outer[i], outer[i+1]));
       return best;
     }
-    rt.stops.forEach(function (st) {
+    if (hasHouseNumbers) rt.stops.forEach(function (st) {
       if (!st.housenumber) return;
       var anchor = [st.lng, st.lat], exact = [], nearby = [];
       buildingFeatures.forEach(function (bf) {
@@ -786,7 +814,8 @@
       if (chosen) numberFeatures.push({ type: 'Feature', properties: { number: String(st.housenumber) },
         geometry: { type: 'Point', coordinates: chosen } });
     });
-    if (map.getSource('destnums')) map.getSource('destnums').setData({ type: 'FeatureCollection', features: numberFeatures });
+    var destFC = { type: 'FeatureCollection', features: numberFeatures };
+    setGeoJSONIfChanged('destnums', destFC);
   }
   // Live address radar: query mapped address points/building centres around the moving GPS position.
   var addressRadar = { items:[], lastLat:null, lastLng:null, lastAt:0, busy:false, lastRequest:0, timer:null, headingKnown:false };
@@ -846,8 +875,18 @@
     addressRadar.lastRequest=now; addressRadar.busy=true; renderAddressRadar();
     var r=ranges[ri], queryR=r+60, lat=userPos.lat, lon=userPos.lng;
     var q='[out:json][timeout:18];(nwr(around:'+queryR+','+lat+','+lon+')["addr:housenumber"];nwr(around:'+queryR+','+lat+','+lon+')["addr:housename"];);out center tags;';
-    fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:'data='+encodeURIComponent(q)})
-      .then(function(res){if(!res.ok)throw new Error('Address service HTTP '+res.status);return res.json();})
+    var overpassHosts = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+    function queryOverpass(index) {
+      if (index >= overpassHosts.length) return Promise.reject(new Error('All Overpass servers timed out or were unavailable'));
+      var controller = window.AbortController ? new AbortController() : null;
+      var timer, timeout = new Promise(function(resolve,reject){ timer=setTimeout(function(){ if(controller) controller.abort(); reject(new Error('timeout')); },10000); });
+      var request = fetch(overpassHosts[index],{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:'data='+encodeURIComponent(q),signal:controller ? controller.signal : undefined});
+      return Promise.race([request,timeout])
+        .then(function(res){if(!res.ok)throw new Error('HTTP '+res.status);return res.json();})
+        .finally(function(){clearTimeout(timer);})
+        .catch(function(){return queryOverpass(index+1);});
+    }
+    queryOverpass(0)
       .then(function(data){
         var seen={}, items=[];
         (data.elements||[]).forEach(function(el){
@@ -861,11 +900,15 @@
         });
         items.sort(function(a,b){return a.distance-b.distance;});
         addressRadar.lastLat=lat; addressRadar.lastLng=lon; addressRadar.lastAt=Date.now();
+        var alert=document.getElementById('liveAlert'); if(alert){alert.textContent='';alert.classList.remove('show');}
         applyAddressFeatures(items);
       })
       .catch(function(err){
+        var msg='Address scan unavailable (Overpass servers timed out or are busy). Keeping the last successful scan.';
         var summary=document.getElementById('addressScanSummary');
-        if(summary)summary.textContent='Address scan unavailable: '+String(err.message||err).slice(0,90)+'. Map tile house numbers may still appear.';
+        if(summary)summary.textContent=msg;
+        var alert=document.getElementById('liveAlert'); if(alert){alert.textContent=msg;alert.classList.add('show');}
+        if(document.getElementById('liveStatus')) document.getElementById('liveStatus').textContent=msg;
       })
       .finally(function(){addressRadar.busy=false;renderAddressRadar();});
   }
@@ -878,21 +921,28 @@
     if (!rt.geom || !rt.geom.coordinates || rt.geom.coordinates.length < 2) { rinfo('Calculate a route before starting live navigation.'); return; }
     if (!navigator.geolocation) { $('liveStatus').textContent='GPS is not available on this device.'; return; }
     if (!userPos) { $('liveStatus').textContent='Waiting for GPS. Allow location access and try again.'; return; }
-    stopSimulation(true); liveNav.active=true; liveNav.lastCamera=0; liveNav.offRoute=false;
+    stopSimulation(true); liveNav.active=true; liveNav.lastCamera=0; liveNav.offRoute=false; lastGpsAt=Date.now(); requestScreenWakeLock();
     $('liveStart').disabled=true; $('liveStop').disabled=false;
     $('liveStatus').textContent='LIVE · GPS tracking active. Google Maps provides spoken directions.';
     syncRouteTools(); updateLiveNavigation(); setPage('live');
   }
   function stopLiveNavigation() {
-    liveNav.active=false; liveNav.offRoute=false;
+    liveNav.active=false; liveNav.offRoute=false; releaseScreenWakeLock();
+    if(map) map.easeTo({bearing:0,pitch:0,duration:400});
     $('liveStart').disabled=false; $('liveStop').disabled=true;
     $('liveStatus').textContent='Live navigation stopped. GPS location updates remain available on the map.'; syncRouteTools();
+  }
+  function distanceToRouteSegments(point, coords) {
+    if(!coords || coords.length<2) return Infinity;
+    var best=Infinity, lat=point[1]*Math.PI/180, mx=111320*Math.cos(lat), my=110540;
+    var px=point[0]*mx, py=point[1]*my;
+    for(var i=0;i<coords.length-1;i++){ var a=coords[i],b=coords[i+1], ax=a[0]*mx,ay=a[1]*my,bx=b[0]*mx,by=b[1]*my,dx=bx-ax,dy=by-ay,den=dx*dx+dy*dy,t=den?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/den)):0; best=Math.min(best,Math.hypot(px-(ax+t*dx),py-(ay+t*dy))); }
+    return best;
   }
   function updateLiveNavigation() {
     if (!liveNav.active || !userPos || !rt.geom || !rt.geom.coordinates) return;
     var next=pendingIdx(); if(!next.length){$('liveStatus').textContent='All stops completed.';stopLiveNavigation();return;}
-    var coords=rt.geom.coordinates, here=[userPos.lng,userPos.lat], nearest=Infinity;
-    for(var i=0;i<coords.length;i++) nearest=Math.min(nearest,simDistance(here,coords[i]));
+    var coords=rt.geom.coordinates, here=[userPos.lng,userPos.lat], nearest=distanceToRouteSegments(here,coords);
     liveNav.offRoute=nearest>100;
     var st=rt.stops[next[0]], d=simDistance(here,[st.lng,st.lat]);
     var msg='LIVE · Next stop '+(next[0]+1)+' · '+(d<1000?Math.round(d)+' m':(d/1000).toFixed(1)+' km')+' away';
@@ -927,7 +977,7 @@
     var elapsed=sim.elapsed+(now-sim.started), ratio=Math.min(1,elapsed/sim.duration), pos=simPointAt(sim.total*ratio);
     setVehiclePosition(pos.lng,pos.lat,pos.bearing);
     $('simStatus').textContent='Location simulation · '+Math.round(ratio*100)+'% · '+(ratio>=1?'Complete': 'Playing');
-    if(ratio>=1){ sim.active=false; sim.frame=0; $('simPause').disabled=true; $('simStart').disabled=false; $('simStop').disabled=false; $('simStart').textContent='↻ Replay'; if(userPos)setVehiclePosition(userPos.lng,userPos.lat,heading||0); $('simStatus').textContent='Simulation complete. Returned to your current GPS position.'; syncRouteTools(); return; }
+    if(ratio>=1){ sim.active=false; releaseScreenWakeLock(); if(map)map.easeTo({bearing:0,pitch:0,duration:400}); sim.frame=0; $('simPause').disabled=true; $('simStart').disabled=false; $('simStop').disabled=false; $('simStart').textContent='↻ Replay'; if(userPos)setVehiclePosition(userPos.lng,userPos.lat,heading||0); $('simStatus').textContent='Simulation complete. Returned to your current GPS position.'; syncRouteTools(); return; }
     sim.frame=requestAnimationFrame(simTick);
   }
   function startSimulation() {
@@ -940,7 +990,7 @@
     // 30x playback keeps a normal delivery route watchable in a short demo.
     var routeSeconds=Number(rt.dur)||Math.max(60,sim.total/8.3);
     sim.duration=Math.max(12000,Math.min(90000,routeSeconds*1000/30));
-    sim.active=true;sim.paused=false;sim.elapsed=0;sim.started=performance.now();
+    sim.active=true;sim.paused=false;sim.elapsed=0;sim.started=performance.now(); requestScreenWakeLock();
     $('simStart').disabled=true;$('simPause').disabled=false;$('simStop').disabled=false; $('simPause').textContent='Ⅱ Pause';
     $('simStatus').textContent='Location simulation · 0% · Playing at 30× estimated route time';
     var first=simPointAt(0);setVehiclePosition(first.lng,first.lat,first.bearing);
@@ -954,7 +1004,7 @@
   }
   function stopSimulation(restore) {
     if(sim.frame) cancelAnimationFrame(sim.frame);
-    sim.active=false;sim.paused=false;sim.frame=0;sim.elapsed=0;
+    sim.active=false;sim.paused=false;sim.frame=0;sim.elapsed=0; releaseScreenWakeLock(); if(map)map.easeTo({bearing:0,pitch:0,duration:400});
     if($('simStart')){$('simStart').disabled=false;$('simStart').textContent='▶ Simulate';$('simPause').disabled=true;$('simPause').textContent='Ⅱ Pause';$('simStop').disabled=true;}
     if(restore!==false){ if(userPos)setVehiclePosition(userPos.lng,userPos.lat,heading||0); $('simStatus').textContent='Simulation stopped. Showing your current GPS position.'; }
     syncRouteTools();
@@ -971,13 +1021,13 @@
 
   function showBar() {
     syncRouteTools();
-    if (!rt.stops.length) { rbar.hidden = true; return; }
+    if (!rt.stops.length) { rbar.hidden = true; document.body.classList.remove('routebar-open'); return; }
     var p = pendingIdx(), total = rt.stops.length, t;
     if (!p.length) t = 'All ' + total + ' stops done';
     else t = 'Next: stop ' + (p[0] + 1) + ' of ' + total + ' \u00b7 ' + shortLabel(rt.stops[p[0]].label);
     if (rt.geom && p.length) t += ' \u00b7 ' + (rt.dist / 1000).toFixed(1) + ' km, ' + Math.max(1, Math.round(rt.dur / 60)) + ' min left';
     $('rsum').textContent = t;
-    rbar.hidden = false;
+    rbar.hidden = false; document.body.classList.add('routebar-open');
   }
 
   function renderStops() {
@@ -1063,12 +1113,16 @@
   function resultHouseNumber(r) {
     return r && r.address && r.address.house_number ? String(r.address.house_number).trim().toLowerCase() : '';
   }
+  var nearestStreetFallback = null;
   function geocode(q) {
     var wanted = requestedHouseNumber(q);
+    nearestStreetFallback = null;
     var vb = userPos ? '&viewbox=' + [userPos.lng - 0.6, userPos.lat + 0.6, userPos.lng + 0.6, userPos.lat - 0.6].join(',') : '';
     var nomUrl = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&dedupe=1&limit=10' + vb + '&q=' + encodeURIComponent(q);
     function exactNominatim(list) {
-      return (list || []).filter(function (r) {
+      var raw = list || [];
+      nearestStreetFallback = raw.filter(function(r){return Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lon));}).sort(function(a,b){return Number(b.importance||0)-Number(a.importance||0);})[0] || null;
+      return raw.filter(function (r) {
         if (!wanted) return true;
         return resultHouseNumber(r) === wanted;
       }).map(function (r) {
@@ -1080,17 +1134,16 @@
       var url = 'https://photon.komoot.io/api/?limit=10&q=' + encodeURIComponent(q);
       return fetch(url).then(function (r) { if (!r.ok) throw new Error('photon'); return r.json(); })
         .then(function (j) {
-          return (j.features || []).map(function (f) {
+          var all = (j.features || []).map(function (f) {
             var a = f.properties || {}, c = f.geometry && f.geometry.coordinates || [];
             var hn = String(a.housenumber || '').trim();
             var street = a.street || a.name || '';
             var parts = [hn, street, a.city || a.town || a.village, a.state, a.postcode, a.country].filter(Boolean);
             return { lat: c[1], lon: c[0], display_name: parts.join(', '),
               address: { house_number: hn, road: street }, building: a.name || '', source: 'photon' };
-          }).filter(function (r) {
-            return Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lon)) &&
-              (!wanted || resultHouseNumber(r) === wanted);
-          });
+          }).filter(function (r) { return Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lon)); });
+          if (!nearestStreetFallback && all.length) nearestStreetFallback = all[0];
+          return all.filter(function(r){ return !wanted || resultHouseNumber(r) === wanted; });
         });
     }
     return fetch(nomUrl).then(function (r) { if (!r.ok) throw new Error('nominatim'); return r.json(); })
@@ -1105,7 +1158,14 @@
   function showResults(list, which) {
     var box = $('results');
     box.innerHTML = '';
-    if (!list.length) { box.textContent = 'No exact house-number match found. Check the street, city and house number; a nearby address will not be substituted.'; return; }
+    if (!list.length) {
+      box.textContent = 'No exact house-number match found. You can correct the search, or explicitly choose a nearby street point.';
+      if (nearestStreetFallback && requestedHouseNumber((which==='from'?'fromIn':'toIn') && $(which==='from'?'fromIn':'toIn').value)) {
+        var fb=document.createElement('button'); fb.className='res'; fb.textContent='Use nearest street point (not the exact house number)';
+        fb.onclick=function(){ var r=nearestStreetFallback, p={lat:parseFloat(r.lat),lng:parseFloat(r.lon),label:r.display_name+' (nearest street point)',housenumber:''}; box.innerHTML=''; if(which==='from'){setStart(p);flyTo(p);rinfo('Start set to the nearest street point.');} else if(addStop(p)){ $('toIn').value=''; flyTo(p); rinfo('Nearest street point added. Verify the exact delivery location manually.');} }; box.appendChild(fb);
+      }
+      return;
+    }
     list.forEach(function (r) {
       var b = document.createElement('button');
       b.className = 'res';
@@ -1236,16 +1296,19 @@
     // OSRM maneuver steps. It is a turn-count proxy, not a safety guarantee.
     var base = p.map(function (_,i) { return i; }), candidates = [base];
     for (var a=0; a<base.length-1 && candidates.length<13; a++) for (var b=a+1; b<base.length && candidates.length<13; b++) { var c=base.slice(); var rev=c.slice(a,b+1).reverse(); c.splice(a,rev.length,...rev); candidates.push(c); }
-    var bestOrder=base, bestScore=Infinity, ci=0;
+    var bestOrder=base, bestScore=Infinity, ci=0, lastSaferCall=0, saferThrottled=false;
     function testNext() {
+      if (saferThrottled) { rinfo('OSRM throttled safer-turn checks. Wait 30–60 seconds, then try again.'); return; }
       if (ci>=candidates.length) { if (!Number.isFinite(bestScore)) { rinfo('Could not compare turn patterns. Try another mode.'); return; } applyOrder(bestOrder, 'Safer-turn preference applied (beta; fewer left turns/U-turns where practical).'); return; }
       var seq=candidates[ci++], coords=[pts[0]].concat(seq.map(function(k){return pts[k+1];}));
-      fetch(OSRM + 'route/v1/driving/' + coordStr(coords) + '?overview=false&steps=true')
-        .then(function(r){if(!r.ok)throw new Error('http');return r.json();})
+      var wait=Math.max(0,1100-(Date.now()-lastSaferCall));
+      setTimeout(function(){ lastSaferCall=Date.now(); fetch(OSRM + 'route/v1/driving/' + coordStr(coords) + '?overview=false&steps=true')
+        .then(function(r){if(!r.ok){var e=new Error('http');e.status=r.status;throw e;}return r.json();})
         .then(function(j){ if(!j.routes || !j.routes[0]) throw new Error('route'); var route=j.routes[0], left=0, uturn=0;
           (route.legs||[]).forEach(function(leg){(leg.steps||[]).forEach(function(step){var m=step.maneuver||{}, mod=String(m.modifier||'').toLowerCase(); if(mod.indexOf('uturn')>=0 || m.type==='uturn') uturn++; else if(mod.indexOf('left')>=0) left++;});});
           var score=route.duration + left*55 + uturn*150; if(score<bestScore){bestScore=score;bestOrder=seq;}
-        }).catch(function(){}).then(testNext);
+        }).catch(function(err){ if(err && (err.status===429 || err.status===503)) saferThrottled=true; }).then(function(){ testNext(); });
+      },wait);
     }
     testNext();
   }
@@ -1373,6 +1436,8 @@
     });
 
   function onPos(p) {
+    lastGpsAt=Date.now();
+    var liveAlert=document.getElementById('liveAlert'); if(liveAlert && liveAlert.textContent.indexOf('GPS paused or lost')===0){liveAlert.textContent='';liveAlert.classList.remove('show');}
     userPos = { lat: p.coords.latitude, lng: p.coords.longitude };
     if (!map) return;
     var hd = p.coords.heading;
