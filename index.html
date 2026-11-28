@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Night Delivery">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0e1218">
-<title>Night Delivery</title>
+<title>Night Delivery · Delivery Route Planner</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
   html, body { margin: 0; height: 100%; background: #0e1218; }
@@ -50,6 +50,7 @@
   #saved { margin: 0 0 12px; color: #aab3bf; font-size: 13px; }
   .bottom button { padding: 9px 12px; }
   .grp { display: flex; gap: 6px; pointer-events: none; }
+  .guideLaunch { background:#ffb84d; color:#241707; font-weight:750; box-shadow:0 3px 14px rgba(255,184,77,.28); }
   .grp > * { pointer-events: auto; }
   .card.scroll { max-height: 84vh; overflow-y: auto; }
   .card label { display: block; margin: 0 0 4px; color: #aab3bf; font-size: 13px; }
@@ -77,7 +78,12 @@
   .srow .addr { color: #ffe9a8; font-weight: 700; }
   .modeSelect { width:100%; box-sizing:border-box; margin:0 0 6px; padding:11px 12px; border:1px solid #3a4655; border-radius:12px; background:#101720; color:#f3f6fa; font:600 14px -apple-system,system-ui,sans-serif; }
   .hint { color:#8f9baa; font-size:12px; margin:0 0 10px; }
-  .guideCard { max-height:90vh; padding-top:18px; }
+  .guideCard { max-height:90vh; padding-top:18px; border:1px solid #3b4654; box-shadow:0 18px 60px rgba(0,0,0,.5); }
+  #guideSheet { z-index:60; align-items:center; justify-content:center; padding:14px; box-sizing:border-box; }
+  #guideSheet .guideCard { width:min(760px,100%); border-radius:20px; max-height:calc(100dvh - 28px); overflow-y:auto; }
+  .simControls { display:flex; gap:6px; margin-top:7px; }
+  .simControls button { flex:1; font-size:12px; padding:8px 5px; }
+  #simStatus { color:#aab3bf; font:12px -apple-system,system-ui,sans-serif; padding:4px 2px 0; }
   .guideHead { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
   .guideHead h2 { font-size:22px; margin:2px 0 0; }
   .eyebrow { color:#ffb84d; font-size:10px; font-weight:800; letter-spacing:1.5px; }
@@ -97,7 +103,7 @@
 <div id="map"></div>
 <div class="bar">
   <div class="chip" id="status">Loading map…</div>
-  <div class="grp"><button id="helpBtn" aria-label="User guide">Guide</button><button id="offline">Offline</button><button id="glow" class="on">Glow on</button></div>
+  <div class="grp"><button id="helpBtn" class="guideLaunch" aria-label="Open Night Delivery user guidebook">📖 User Guide</button><button id="offline">Offline</button><button id="glow" class="on">Glow on</button></div>
 </div>
 <div class="sheet" id="sheet" hidden>
   <div class="card scroll">
@@ -133,6 +139,8 @@
     <button id="viewAll">Overview</button>
     <button id="rgmaps">Google Maps</button>
   </div>
+  <div class="simControls"><button id="simStart">▶ Simulate</button><button id="simPause" disabled>Ⅱ Pause</button><button id="simStop" disabled>■ Stop</button></div>
+  <div id="simStatus" aria-live="polite">Route playback is a visual simulation; it does not control your vehicle or GPS.</div>
 </div>
 <div class="sheet" id="rsheet" hidden>
   <div class="card scroll">
@@ -462,12 +470,15 @@
   var vanDir = 'van-l';
   var heading = 0;
 
+  var sim = { active:false, paused:false, frame:0, started:0, elapsed:0, duration:0, coords:[], cumulative:[], total:0, lastIndex:0 };
+  function setVehiclePosition(lng, lat, bearing, dir) {
+    if (!map || !map.getSource('me')) return;
+    map.getSource('me').setData({ type:'Feature', properties:{ dir:dir || 'van-l', bearing:Number.isFinite(bearing) ? bearing : 0 },
+      geometry:{ type:'Point', coordinates:[lng,lat] } });
+  }
   function updateMe() {
-    if (!map || !userPos || !map.getSource('me')) return;
-    map.getSource('me').setData({
-      type: 'Feature', properties: { dir: vanDir },
-      geometry: { type: 'Point', coordinates: [userPos.lng, userPos.lat] }
-    });
+    if (!map || !userPos || !map.getSource('me') || sim.active) return;
+    setVehiclePosition(userPos.lng, userPos.lat, heading || 0, vanDir);
   }
 
   function addVehicle() {
@@ -487,6 +498,8 @@
       map.addLayer({ id: 'me-van', type: 'symbol', source: 'me',
         layout: {
           'icon-image': ['get', 'dir'],
+          'icon-rotate': ['get', 'bearing'],
+          'icon-rotation-alignment': 'map',
           'icon-size': ['interpolate', ['linear'], ['zoom'], 17, 0.22, 18, 0.3, 19, 0.5, 20, 0.8, 21, 1.3],
           'icon-allow-overlap': true,
           'icon-ignore-placement': true
@@ -501,7 +514,7 @@
     img.src = VAN_SRC;
   }
 
-  var VER = 'v3.3 Phase 3';
+  var VER = 'v6 · Route Simulation';
   var MAPC = 'nd-map-v1';
   var STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
   var tileJsonUrl = null, tileList = null, glyphTemplate = null, fontNames = [];
@@ -749,6 +762,61 @@
     });
     if (map.getSource('destnums')) map.getSource('destnums').setData({ type: 'FeatureCollection', features: numberFeatures });
   }
+  function simDistance(a,b) {
+    var rad=Math.PI/180, dLat=(b[1]-a[1])*rad, dLng=(b[0]-a[0])*rad;
+    var q=Math.sin(dLat/2)**2+Math.cos(a[1]*rad)*Math.cos(b[1]*rad)*Math.sin(dLng/2)**2;
+    return 6371000*2*Math.atan2(Math.sqrt(q),Math.sqrt(1-q));
+  }
+  function simBearing(a,b) {
+    var rad=Math.PI/180, y=Math.sin((b[0]-a[0])*rad)*Math.cos(b[1]*rad);
+    var x=Math.cos(a[1]*rad)*Math.sin(b[1]*rad)-Math.sin(a[1]*rad)*Math.cos(b[1]*rad)*Math.cos((b[0]-a[0])*rad);
+    return (Math.atan2(y,x)*180/Math.PI+360)%360;
+  }
+  function simPointAt(distance) {
+    var c=sim.coords, cum=sim.cumulative;
+    var i=Math.max(0,sim.lastIndex);
+    while(i<cum.length-2 && cum[i+1]<distance) i++;
+    sim.lastIndex=i;
+    var seg=Math.max(0,cum[i+1]-cum[i]), t=seg ? Math.max(0,Math.min(1,(distance-cum[i])/seg)) : 0;
+    var a=c[i],b=c[i+1];
+    return {lng:a[0]+(b[0]-a[0])*t,lat:a[1]+(b[1]-a[1])*t,bearing:simBearing(a,b)};
+  }
+  function simTick(now) {
+    if(!sim.active || sim.paused) return;
+    var elapsed=sim.elapsed+(now-sim.started), ratio=Math.min(1,elapsed/sim.duration), pos=simPointAt(sim.total*ratio);
+    setVehiclePosition(pos.lng,pos.lat,pos.bearing,'van-l');
+    $('simStatus').textContent='Vehicle simulation · '+Math.round(ratio*100)+'% · '+(ratio>=1?'Complete': 'Playing');
+    if(ratio>=1){ sim.active=false; sim.frame=0; $('simPause').disabled=true; $('simStart').disabled=false; $('simStop').disabled=false; $('simStart').textContent='↻ Replay'; if(userPos)setVehiclePosition(userPos.lng,userPos.lat,heading||0,vanDir); $('simStatus').textContent='Simulation complete. Returned to your current GPS position.'; return; }
+    sim.frame=requestAnimationFrame(simTick);
+  }
+  function startSimulation() {
+    if(!rt.geom || !rt.geom.coordinates || rt.geom.coordinates.length<2){ rinfo('Calculate a route first, then start the simulation.'); return; }
+    stopSimulation(false);
+    sim.coords=rt.geom.coordinates; sim.cumulative=[0]; sim.total=0; sim.lastIndex=0;
+    for(var i=1;i<sim.coords.length;i++){sim.total+=simDistance(sim.coords[i-1],sim.coords[i]);sim.cumulative.push(sim.total);}
+    if(!sim.total){rinfo('This route has no usable geometry to simulate.');return;}
+    // 30x playback keeps a normal delivery route watchable in a short demo.
+    var routeSeconds=Number(rt.dur)||Math.max(60,sim.total/8.3);
+    sim.duration=Math.max(12000,Math.min(90000,routeSeconds*1000/30));
+    sim.active=true;sim.paused=false;sim.elapsed=0;sim.started=performance.now();
+    $('simStart').disabled=true;$('simPause').disabled=false;$('simStop').disabled=false;$('simPause').textContent='Ⅱ Pause';
+    $('simStatus').textContent='Vehicle simulation · 0% · Playing at 30× estimated route time';
+    var first=simPointAt(0);setVehiclePosition(first.lng,first.lat,first.bearing,'van-l');
+    map.easeTo({center:[first.lng,first.lat],zoom:Math.max(map.getZoom(),16),duration:450});
+    sim.frame=requestAnimationFrame(simTick);
+  }
+  function pauseSimulation() {
+    if(!sim.active) return;
+    if(!sim.paused){sim.elapsed+=performance.now()-sim.started;sim.paused=true;cancelAnimationFrame(sim.frame);$('simPause').textContent='▶ Resume';$('simStatus').textContent='Vehicle simulation · Paused';}
+    else{sim.paused=false;sim.started=performance.now();$('simPause').textContent='Ⅱ Pause';sim.frame=requestAnimationFrame(simTick);}
+  }
+  function stopSimulation(restore) {
+    if(sim.frame) cancelAnimationFrame(sim.frame);
+    sim.active=false;sim.paused=false;sim.frame=0;sim.elapsed=0;
+    if($('simStart')){$('simStart').disabled=false;$('simStart').textContent='▶ Simulate';$('simPause').disabled=true;$('simPause').textContent='Ⅱ Pause';$('simStop').disabled=true;}
+    if(restore!==false){ if(userPos)setVehiclePosition(userPos.lng,userPos.lat,heading||0,vanDir); $('simStatus').textContent='Simulation stopped. Showing your current GPS position.'; }
+  }
+
   function showBar() {
     if (!rt.stops.length) { rbar.hidden = true; return; }
     var p = pendingIdx(), total = rt.stops.length, t;
@@ -794,7 +862,7 @@
       refreshAll();
     } catch (e) {}
   }
-  function changed() { rt.geom = null; saveRoute(); refreshAll(); }
+  function changed() { if(sim.active) stopSimulation(true); rt.geom = null; saveRoute(); refreshAll(); }
 
   function addStop(p) {
     if (rt.stops.length >= MAX_STOPS) { rinfo('Up to ' + MAX_STOPS + ' stops.'); return false; }
@@ -1090,9 +1158,13 @@
   }
 
   $('fromIn').value = 'My location';
-  $('helpBtn').onclick = function () { $('guideSheet').hidden = false; };
-  function closeGuide() { $('guideSheet').hidden = true; }
-  $('closeGuide').onclick = closeGuide; $('closeGuideBottom').onclick = closeGuide;
+  function openGuide() { var g=$('guideSheet'); g.hidden=false; g.setAttribute('aria-modal','true'); g.setAttribute('role','dialog'); $('closeGuide').focus(); }
+  $('helpBtn').addEventListener('click', openGuide);
+  function closeGuide() { $('guideSheet').hidden = true; $('helpBtn').focus(); }
+  $('closeGuide').addEventListener('click', closeGuide); $('closeGuideBottom').addEventListener('click', closeGuide);
+  $('guideSheet').addEventListener('click', function(e){ if(e.target===$('guideSheet')) closeGuide(); });
+  document.addEventListener('keydown', function(e){ if(e.key==='Escape' && !$('guideSheet').hidden) closeGuide(); });
+  $('simStart').onclick=startSimulation; $('simPause').onclick=pauseSimulation; $('simStop').onclick=function(){stopSimulation(true);};
   $('optMode').onchange = function () {
     var hints = { time: 'Optimizes estimated driving time. Live traffic is not included.', distance: 'Optimizes road-network distance using a distance matrix and 2-opt improvement.', safe: 'Beta: penalizes left turns and U-turns in a limited set of route alternatives. Not a safety guarantee.' };
     $('modeHint').textContent = hints[this.value];
