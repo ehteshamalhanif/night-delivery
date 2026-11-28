@@ -50,7 +50,13 @@
   #saved { margin: 0 0 12px; color: #aab3bf; font-size: 13px; }
   .bottom button { padding: 9px 12px; }
   .grp { display: flex; gap: 6px; pointer-events: none; }
-  .guideLaunch { position:fixed; right:12px; top:calc(env(safe-area-inset-top, 0px) + 58px); z-index:45; background:#ffb84d; color:#241707; font-weight:800; box-shadow:0 4px 18px rgba(255,184,77,.38); padding:12px 16px; border:2px solid #ffe0a3; }
+  .guideLaunch { position:fixed; right:12px; top:calc(env(safe-area-inset-top, 0px) + 58px); z-index:1000; background:#ffb84d; color:#241707; font-weight:800; box-shadow:0 4px 18px rgba(255,184,77,.5); padding:12px 16px; border:2px solid #ffe0a3; display:block; }
+  .quickDock { position:fixed; z-index:40; left:10px; right:10px; bottom:calc(env(safe-area-inset-bottom, 0px) + 88px); padding:9px; border-radius:16px; background:rgba(18,24,33,.97); border:1px solid #526071; box-shadow:0 6px 24px rgba(0,0,0,.45); }
+  .quickButtons { display:flex; gap:8px; }
+  .quickButtons button { flex:1; min-width:0; min-height:42px; padding:9px 6px; font-size:13px; font-weight:800; border:1px solid #657386; border-radius:12px; }
+  .quickButtons .quickPrimary { background:#ffb84d; color:#241707; }
+  .quickButtons button:disabled { opacity:.48; }
+  .quickHint { padding:5px 3px 0; color:#c1cad5; font:11px/1.35 -apple-system,system-ui,sans-serif; text-align:center; }
   .grp > * { pointer-events: auto; }
   .card.scroll { max-height: 84vh; overflow-y: auto; }
   .card label { display: block; margin: 0 0 4px; color: #aab3bf; font-size: 13px; }
@@ -68,7 +74,7 @@
   .liveControls { display:flex; gap:6px; margin-top:7px; } .liveControls button { flex:1; font-size:12px; padding:9px 5px; }
   #liveStatus { color:#b9d9ff; font:12px -apple-system,system-ui,sans-serif; padding:5px 2px 0; }
   .rbar button.primary { background:#ffb84d !important; color:#241707; }
-  @media(max-width:430px){ .rbar .row button{font-size:11px;padding:8px 3px;} .guideLaunch{top:calc(env(safe-area-inset-top, 0px) + 54px);} }
+  @media(max-width:430px){ .rbar .row button{font-size:11px;padding:8px 3px;} .guideLaunch{top:calc(env(safe-area-inset-top, 0px) + 54px); padding:11px 14px;} .quickButtons button{font-size:12px;} }
   .rbar button { flex: 1; padding: 8px 4px; font-size: 13px; background: #232a35; }
   .card textarea { width: 100%; box-sizing: border-box; background: #0e1218; color: #e8edf4; border: 1px solid #2d333d;
                    border-radius: 12px; padding: 10px 12px; font-size: 16px; margin: 0 0 8px; font-family: inherit; }
@@ -105,9 +111,10 @@
 </head>
 <body>
 <div id="map"></div>
+<button id="helpBtn" class="guideLaunch" aria-label="Open Night Delivery user guidebook">📖 Guidebook</button>
 <div class="bar">
   <div class="chip" id="status">Loading map…</div>
-  <div class="grp"><button id="helpBtn" class="guideLaunch" aria-label="Open Night Delivery user guidebook">📖 User Guide</button><button id="offline">Offline</button><button id="glow" class="on">Glow on</button></div>
+  <div class="grp"><button id="offline">Offline</button><button id="glow" class="on">Glow on</button></div>
 </div>
 <div class="sheet" id="sheet" hidden>
   <div class="card scroll">
@@ -134,6 +141,13 @@
   <button id="range">Range 30 m</button>
   <button id="color">Mixed</button>
   <button id="route">Route</button>
+</div>
+<div class="quickDock" id="quickDock" aria-label="Navigation tools">
+  <div class="quickButtons">
+    <button id="quickLive" class="quickPrimary" disabled>▶ Live navigation</button>
+    <button id="quickSim" disabled>▶ Simulate route</button>
+  </div>
+  <div class="quickHint" id="quickHint" aria-live="polite">Add a destination, then tap Route → Find route to enable these tools.</div>
 </div>
 <div class="rbar" id="rbar" hidden>
   <div class="sum" id="rsum"></div>
@@ -775,13 +789,13 @@
     if (!navigator.geolocation) { $('liveStatus').textContent='GPS is not available on this device.'; return; }
     if (!userPos) { $('liveStatus').textContent='Waiting for GPS. Allow location access and try again.'; return; }
     stopSimulation(true); liveNav.active=true; liveNav.lastCamera=0; liveNav.offRoute=false;
-    $('liveStart').disabled=true; $('liveStop').disabled=false;
+    $('liveStart').disabled=true; $('liveStop').disabled=false; $('quickLive').textContent='● Live active'; $('quickHint').textContent='GPS follow is active. Use Google Maps for voice turn-by-turn directions.';
     $('liveStatus').textContent='LIVE · GPS tracking active. Google Maps provides spoken directions.';
     updateLiveNavigation();
   }
   function stopLiveNavigation() {
     liveNav.active=false; liveNav.offRoute=false;
-    $('liveStart').disabled=false; $('liveStop').disabled=true;
+    $('liveStart').disabled=false; $('liveStop').disabled=true; $('quickLive').textContent='▶ Live navigation'; syncQuickTools();
     $('liveStatus').textContent='Live navigation stopped. GPS location updates remain available on the map.';
   }
   function updateLiveNavigation() {
@@ -836,7 +850,7 @@
     var routeSeconds=Number(rt.dur)||Math.max(60,sim.total/8.3);
     sim.duration=Math.max(12000,Math.min(90000,routeSeconds*1000/30));
     sim.active=true;sim.paused=false;sim.elapsed=0;sim.started=performance.now();
-    $('simStart').disabled=true;$('simPause').disabled=false;$('simStop').disabled=false;$('simPause').textContent='Ⅱ Pause';
+    $('simStart').disabled=true;$('simPause').disabled=false;$('simStop').disabled=false; $('quickSim').disabled=true; $('quickSim').textContent='● Simulating'; $('quickHint').textContent='Vehicle animation is running. This is a demo, not GPS navigation.';$('simPause').textContent='Ⅱ Pause';
     $('simStatus').textContent='Vehicle simulation · 0% · Playing at 30× estimated route time';
     var first=simPointAt(0);setVehiclePosition(first.lng,first.lat,first.bearing,'van-l');
     map.easeTo({center:[first.lng,first.lat],zoom:Math.max(map.getZoom(),16),duration:450});
@@ -850,11 +864,13 @@
   function stopSimulation(restore) {
     if(sim.frame) cancelAnimationFrame(sim.frame);
     sim.active=false;sim.paused=false;sim.frame=0;sim.elapsed=0;
+    if($('quickSim')){$('quickSim').disabled=!(rt && rt.geom);$('quickSim').textContent='▶ Simulate route'; if($('quickHint') && !(liveNav && liveNav.active)) syncQuickTools();}
     if($('simStart')){$('simStart').disabled=false;$('simStart').textContent='▶ Simulate';$('simPause').disabled=true;$('simPause').textContent='Ⅱ Pause';$('simStop').disabled=true;}
     if(restore!==false){ if(userPos)setVehiclePosition(userPos.lng,userPos.lat,heading||0,vanDir); $('simStatus').textContent='Simulation stopped. Showing your current GPS position.'; }
   }
 
   function showBar() {
+    syncQuickTools();
     if (!rt.stops.length) { rbar.hidden = true; return; }
     var p = pendingIdx(), total = rt.stops.length, t;
     if (!p.length) t = 'All ' + total + ' stops done';
@@ -1203,6 +1219,9 @@
   document.addEventListener('keydown', function(e){ if(e.key==='Escape' && !$('guideSheet').hidden) closeGuide(); });
   $('simStart').onclick=startSimulation; $('simPause').onclick=pauseSimulation; $('simStop').onclick=function(){stopSimulation(true);};
   $('liveStart').onclick=startLiveNavigation; $('liveStop').onclick=stopLiveNavigation;
+  $('quickLive').onclick=startLiveNavigation; $('quickSim').onclick=startSimulation;
+  function syncQuickTools(){ var ready=!!(rt && rt.geom); $('quickLive').disabled=!ready; $('quickSim').disabled=!ready; $('quickHint').textContent=ready?'Route ready. Start GPS follow or animate the delivery van.':'Add a destination, then tap Route → Find route to enable these tools.'; }
+  syncQuickTools();
   $('optMode').onchange = function () {
     var hints = { time: 'Optimizes estimated driving time. Live traffic is not included.', distance: 'Optimizes road-network distance using a distance matrix and 2-opt improvement.', safe: 'Beta: penalizes left turns and U-turns in a limited set of route alternatives. Not a safety guarantee.' };
     $('modeHint').textContent = hints[this.value];
