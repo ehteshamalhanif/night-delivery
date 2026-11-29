@@ -1,11 +1,10 @@
-const STATIC = 'nd-static-v10-2-parcelpilot';
+const STATIC = 'nd-static-v10-2-1-parcelpilot';
 const MAP = 'nd-map-v1';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-512.png', 'apple-touch-icon.png'];
 const LIBS = [
   'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js',
   'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css'
 ];
-
 self.addEventListener('install', function (e) {
   e.waitUntil((async function () {
     const c = await caches.open(STATIC);
@@ -16,7 +15,6 @@ self.addEventListener('install', function (e) {
     await self.skipWaiting();
   })());
 });
-
 self.addEventListener('activate', function (e) {
   e.waitUntil((async function () {
     const keys = await caches.keys();
@@ -25,18 +23,12 @@ self.addEventListener('activate', function (e) {
     await self.clients.claim();
   })());
 });
-
 async function trim(name, max) {
-  const c = await caches.open(name);
-  const keys = await c.keys();
-  if (keys.length > max) {
-    await Promise.all(keys.slice(0, keys.length - max).map(function (k) { return c.delete(k); }));
-  }
+  const c = await caches.open(name), keys = await c.keys();
+  if (keys.length > max) await Promise.all(keys.slice(0, keys.length - max).map(function (k) { return c.delete(k); }));
 }
-
 async function cacheFirst(req, name) {
-  const c = await caches.open(name);
-  const m = await c.match(req, { ignoreVary: true });
+  const c = await caches.open(name), m = await c.match(req, { ignoreVary: true });
   if (m) return m;
   const r = await fetch(req);
   if (r && (r.ok || r.type === 'opaque')) {
@@ -45,7 +37,6 @@ async function cacheFirst(req, name) {
   }
   return r;
 }
-
 async function networkFirst(req, name) {
   const c = await caches.open(name);
   try {
@@ -62,7 +53,6 @@ async function networkFirst(req, name) {
     throw err;
   }
 }
-
 self.addEventListener('fetch', function (e) {
   const req = e.request;
   if (req.method !== 'GET') return;
